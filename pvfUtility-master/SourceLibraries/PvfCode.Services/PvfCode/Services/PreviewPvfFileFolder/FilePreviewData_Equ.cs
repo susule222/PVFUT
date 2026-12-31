@@ -195,22 +195,22 @@ public class FilePreviewData_Equ : StackableOrEquPreviewBase
 	{
 		get
 		{
-			StringBuilder stringBuilder = new StringBuilder();
 			string equGrouphiteAttributes = EquGrouphiteAttributes;
-			if (!string.IsNullOrEmpty(equGrouphiteAttributes))
-			{
-				stringBuilder.Append(equGrouphiteAttributes);
-			}
 			string equGroupBlueAttributes = EquGroupBlueAttributes;
-			if (!string.IsNullOrEmpty(equGroupBlueAttributes))
+			List<string> list = new List<string>(2);
+			if (!string.IsNullOrWhiteSpace(equGrouphiteAttributes))
 			{
-				stringBuilder.Append(equGroupBlueAttributes);
+				list.Add(equGrouphiteAttributes.TrimEnd('\r', '\n'));
 			}
-			if (stringBuilder.Length <= 0)
+			if (!string.IsNullOrWhiteSpace(equGroupBlueAttributes))
 			{
-				return null;
+				string trimmed = equGroupBlueAttributes.TrimEnd('\r', '\n');
+				if (list.Count == 0 || list[0] != trimmed)
+				{
+					list.Add(trimmed);
+				}
 			}
-			return stringBuilder.ToString();
+			return list.Count == 0 ? null : string.Join("\n", list);
 		}
 	}
 
@@ -274,7 +274,7 @@ public class FilePreviewData_Equ : StackableOrEquPreviewBase
 			}
 			return;
 		}
-		if (base.File.GetSectionIntValue("[part set index]", base.Pvf, out var val))
+		if (base.File.GetSectionIntValue("[part set index]", base.Pvf, out var val) && (val > 0 || (val == 0 && base.Pvf.EquipmentPartSetTable.Items.ContainsKey(0))))
 		{
 			EquGroupType = EquGroupType.Link;
 			if (base.Pvf.EquipmentPartSetTable.Items.TryGetValue(val, out Dictionary<string, EquipmentPartSet> value3))
@@ -290,22 +290,19 @@ public class FilePreviewData_Equ : StackableOrEquPreviewBase
 		int val2;
 		if (base.File.GetSectionIntArray(base.Pvf, "[set item]", out List<int> items2))
 		{
-			EquGroupType = EquGroupType.Root;
-			if (items2.Count > 0)
+			List<int> validItems = items2.Where((int x) => x > 0).ToList();
+			if (validItems.Count > 0)
 			{
-				GroupItemCodeList = items2;
+				EquGroupType = EquGroupType.Root;
+				GroupItemCodeList = validItems;
+				equGroupMasterFile = base.File;
 				if (base.File.ItemCode.HasValue)
 				{
 					EquGroupMasterItemCode = base.File.ItemCode.Value;
-					equGroupMasterFile = base.File;
 				}
 			}
-			else
-			{
-				EquGroupName = "套装主文件未设定 ：[set item]";
-			}
 		}
-		else if (base.File.GetSectionIntValue("[set item master]", base.Pvf, out val2))
+		else if (base.File.GetSectionIntValue("[set item master]", base.Pvf, out val2) && val2 > 0)
 		{
 			EquGroupMasterItemCode = val2;
 			EquGroupType = EquGroupType.Children;

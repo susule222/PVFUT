@@ -598,8 +598,53 @@ internal static class FormatHelpers
 	{
 		var parts = new List<string>(2);
 		if (!string.IsNullOrWhiteSpace(a)) parts.Add(a.TrimEnd('\r', '\n'));
-		if (!string.IsNullOrWhiteSpace(b)) parts.Add(b.TrimEnd('\r', '\n'));
+		if (!string.IsNullOrWhiteSpace(b))
+		{
+			string trimmedB = b.TrimEnd('\r', '\n');
+			if (parts.Count == 0 || parts[0] != trimmedB)
+				parts.Add(trimmedB);
+		}
 		return parts.Count == 0 ? null : string.Join("\n", parts);
+	}
+
+	private static readonly System.Reflection.FieldInfo? EquMasterCodeField =
+		typeof(FilePreviewData_Equ).GetField("f1IZ3dRjNB", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+	public static void PostInitEquGroup(FilePreviewData_Equ vm)
+	{
+		var gt = vm.EquGroupType;
+		if (gt == EquGroupType.Children)
+		{
+			int masterCode = EquMasterCodeField != null ? (int)EquMasterCodeField.GetValue(vm)! : 0;
+			if (masterCode <= 0)
+			{
+				vm.EquGroupType = EquGroupType.None;
+				vm.EquGroupName = null!;
+				vm.EquGroupItemInfos = null!;
+				vm.FullsetBasicExplain = null;
+			}
+		}
+		else if (gt == EquGroupType.Link)
+		{
+			if (vm.File.GetSectionIntValue("[part set index]", (PvfPack)(object)vm.Pvf, out int psIdx) &&
+				psIdx <= 0 &&
+				(vm.EquPartsetFile == null || vm.EquPartsetFile.EquItems == null))
+			{
+				vm.EquGroupType = EquGroupType.None;
+				vm.EquPartsetFile = null!;
+			}
+		}
+		else if (gt == EquGroupType.Root)
+		{
+			if (vm.GroupItemCodeList == null || !vm.GroupItemCodeList.Any(x => x > 0))
+			{
+				vm.EquGroupType = EquGroupType.None;
+				vm.EquGroupName = null!;
+				vm.GroupItemCodeList = null!;
+				vm.EquGroupItemInfos = null!;
+				vm.FullsetBasicExplain = null;
+			}
+		}
 	}
 
 	public static string? EnchantEquipPartsText(List<string>? parts)

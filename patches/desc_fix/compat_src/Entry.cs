@@ -273,4 +273,10 @@ public static class Entry
 			return FormatHelpers.PieceSetText(psa);
 		return "";
 	}
+
+	public static void PostInitEquGroup(object vmObj)
+	{
+		if (vmObj is FilePreviewData_Equ vm)
+			FormatHelpers.PostInitEquGroup(vm);
+	}
 }

@@ -216,6 +216,43 @@ class Program
             "JoinBlocks",
             new Action<CilBody>[] { b => EmitThisCall(b, getGrpWhite), b => EmitThisCall(b, getGrpBlue) });
 
+        // Wrap every ret in FilePreviewData_Equ.InitEquGroup() with PostInitEquGroup(this)
+        var initEquGroup = FindMethod("PvfCode.Services.PreviewPvfFileFolder.FilePreviewData_Equ", "InitEquGroup", 1);
+        {
+            var body = initEquGroup.Body;
+            var instrs = body.Instructions;
+            for (int i = instrs.Count - 1; i >= 0; i--)
+            {
+                if (instrs[i].OpCode == OpCodes.Ret)
+                {
+                    var retInstr = instrs[i];
+                    var insert = new[]
+                    {
+                        OpCodes.Ldstr.ToInstruction("PostInitEquGroup"),
+                        OpCodes.Ldc_I4_1.ToInstruction(),
+                        OpCodes.Newarr.ToInstruction(objTypeRef),
+                        OpCodes.Dup.ToInstruction(),
+                        OpCodes.Ldc_I4_0.ToInstruction(),
+                        OpCodes.Ldarg_0.ToInstruction(),
+                        OpCodes.Stelem_Ref.ToInstruction(),
+                        OpCodes.Call.ToInstruction(callMethod),
+                        OpCodes.Pop.ToInstruction(),
+                    };
+                    retInstr.OpCode = insert[0].OpCode;
+                    retInstr.Operand = insert[0].Operand;
+                    int pos = i + 1;
+                    for (int k = 1; k < insert.Length; k++)
+                        instrs.Insert(pos++, insert[k]);
+                    instrs.Insert(pos, OpCodes.Ret.ToInstruction());
+                }
+            }
+            body.KeepOldMaxStack = false;
+            body.MaxStack = Math.Max((ushort)8, body.MaxStack);
+            body.SimplifyBranches();
+            body.OptimizeBranches();
+            Console.WriteLine($"WRAPPED: {initEquGroup.FullName} -> PostInitEquGroup");
+        }
+
         // 4. StackableOrEquPreviewBase
         ReplaceWithForward(
             FindMethod("PvfCode.Services.PreviewPvfFileFolder.StackableOrEquPreviewBase", "get_UsableJobStr", 1),

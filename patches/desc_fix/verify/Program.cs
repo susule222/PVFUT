@@ -244,6 +244,101 @@ class Program
         if (e12 != null)
             Check("116580730.ItemNameClean", !MarkupRx.IsMatch(e12.ItemName ?? ""), $"'{e12.ItemName}'");
 
+        // 14. Sentinel set master (-1 / 0) & part set index (-1 / 0) check
+        {
+            int negMasterChecked = 0, negMasterBad = 0, posMasterCount = 0;
+            int negPartChecked = 0, negPartBad = 0;
+            int validSetFound = 0, validLinkFound = 0;
+            bool targetHessFound = false;
+
+            int setMasterId = group.Strtable.GetStringTableId("[set item master]");
+            int partSetId = group.Strtable.GetStringTableId("[part set index]");
+            foreach (var kv in group.FileList)
+            {
+                if (!kv.Key.EndsWith(".equ", StringComparison.OrdinalIgnoreCase)) continue;
+                var f = kv.Value;
+                Cn100.EnsureFileData(f);
+                bool hasMaster = setMasterId != -1 && f.FindSectionIndex(setMasterId, out _);
+                bool hasPart = partSetId != -1 && f.FindSectionIndex(partSetId, out _);
+                if (!hasMaster && !hasPart) continue;
+
+                if (hasMaster && f.GetSectionIntValue("[set item master]", group, out int mv))
+                {
+                    if (mv <= 0)
+                    {
+                        var vm = new FilePreviewData_Equ(group, f);
+                        var nm = vm.ItemName;
+                        if (nm.Contains("赫斯的次元护目镜") && !targetHessFound)
+                        {
+                            targetHessFound = true;
+                            Check("Hess.EquGroupTypeNone", vm.EquGroupType == EquGroupType.None, $"path={kv.Key} mv={mv} gt={vm.EquGroupType}");
+                            Check("Hess.EquGroupNameNull", vm.EquGroupName == null, $"'{vm.EquGroupName}'");
+                            Check("Hess.EquGroupAttrsNull", vm.EquGroupAttributesText == null, $"'{vm.EquGroupAttributesText}'");
+                        }
+                        negMasterChecked++;
+                        if (vm.EquGroupType != EquGroupType.None ||
+                            (vm.EquGroupName ?? "").Contains("不存在") ||
+                            (vm.EquGroupAttributesText ?? "").Contains("找不到套装主文件"))
+                        {
+                            negMasterBad++;
+                            if (negMasterBad <= 3)
+                                Console.WriteLine($"  BAD_NEG_MASTER: {kv.Key} mv={mv} gt={vm.EquGroupType} name='{vm.EquGroupName}'");
+                        }
+                    }
+                    else
+                    {
+                        posMasterCount++;
+                        if (posMasterCount <= 3)
+                        {
+                            var vm = new FilePreviewData_Equ(group, f);
+                            _ = vm.ItemName;
+                            Console.WriteLine($"  POS_MASTER_SAMPLE: {kv.Key} mv={mv} gt={vm.EquGroupType} name='{vm.EquGroupName}'");
+                        }
+                        if (validSetFound == 0)
+                        {
+                            var vm = new FilePreviewData_Equ(group, f);
+                            _ = vm.ItemName;
+                            if (vm.EquGroupType == EquGroupType.Children && !string.IsNullOrEmpty(vm.EquGroupName) && !vm.EquGroupName.Contains("不存在"))
+                            {
+                                validSetFound++;
+                                Check("ValidSetMaster.Preserved", true, $"{kv.Key} mv={mv} name='{vm.EquGroupName}'");
+                            }
+                        }
+                    }
+                }
+
+                if (hasPart && f.GetSectionIntValue("[part set index]", group, out int pv))
+                {
+                    if (pv <= 0)
+                    {
+                        var vm = new FilePreviewData_Equ(group, f);
+                        _ = vm.ItemName;
+                        negPartChecked++;
+                        if (vm.EquGroupType != EquGroupType.None && (vm.EquPartsetFile?.Name ?? "").Contains("未注册"))
+                        {
+                            negPartBad++;
+                            if (negPartBad <= 3)
+                                Console.WriteLine($"  BAD_NEG_PART: {kv.Key} pv={pv} gt={vm.EquGroupType} name='{vm.EquPartsetFile?.Name}'");
+                        }
+                    }
+                    else if (validLinkFound == 0)
+                    {
+                        var vm = new FilePreviewData_Equ(group, f);
+                        _ = vm.ItemName;
+                        if (vm.EquGroupType == EquGroupType.Link && vm.EquPartsetFile?.EquItems != null)
+                        {
+                            validLinkFound++;
+                            Check("ValidPartSetLink.Preserved", true, $"{kv.Key} pv={pv} name='{vm.EquPartsetFile.Name}'");
+                        }
+                    }
+                }
+            }
+            Check("Hess.Found", targetHessFound, $"found={targetHessFound}");
+            Check("NegSetMaster.AllClean", negMasterBad == 0, $"checked={negMasterChecked} bad={negMasterBad}");
+            Check("NegPartSetIndex.AllClean", negPartBad == 0, $"checked={negPartChecked} bad={negPartBad}");
+            Check("ValidSetExamples.Found", (posMasterCount == 0 || validSetFound > 0) && validLinkFound > 0, $"posMaster={posMasterCount} set={validSetFound} link={validLinkFound}");
+        }
+
         if (doFull)
         {
             Console.WriteLine("=== FULL 115CN REGRESSION SCAN ===");
