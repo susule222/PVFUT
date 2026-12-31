@@ -1,0 +1,40 @@
+using System.Collections.Generic;
+using DevExpress.Mvvm;
+using PvfCode.Dot.Desktop;
+
+namespace PvfCode.ViewModels.Store.Preview;
+
+public class PreviewTabCommentViewViewModel : ViewModelBase
+{
+	public string Count
+	{
+		get
+		{
+			return GetProperty(() => Count);
+		}
+		set
+		{
+			SetProperty<string>(() => Count, value);
+		}
+	}
+
+	public List<PvfCommentDto> Items { get; set; }
+
+	public PvfCommentDto SelectedItem
+	{
+		get
+		{
+			return GetProperty(() => SelectedItem);
+		}
+		set
+		{
+			SetProperty<PvfCommentDto>(() => SelectedItem, value);
+		}
+	}
+
+	public PreviewTabCommentViewViewModel(List<PvfCommentDto> items)
+	{
+		Items = items;
+		Count = string.Format(AppSetting.Instance.GetIlogger()?.GetStrNoReplace("mess_Total"), items.Count);
+	}
+}

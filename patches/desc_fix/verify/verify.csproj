@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0-windows7.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Reference Include="PvfCode.Services">
+      <HintPath>$(BundleDir)\PvfCode.Services.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="PvfCode.Models">
+      <HintPath>$(BundleDir)\PvfCode.Models.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="PvfCode.Dot">
+      <HintPath>$(BundleDir)\PvfCode.Dot.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="DevExpress.Mvvm.v24.1">
+      <HintPath>$(BundleDir)\DevExpress.Mvvm.v24.1.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

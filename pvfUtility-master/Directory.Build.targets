@@ -1,0 +1,366 @@
+<Project>
+  <PropertyGroup>
+    <RecoveredDependencyDirectory>$(MSBuildThisFileDirectory)lib</RecoveredDependencyDirectory>
+    <RecoveredResourceDirectory>$(MSBuildThisFileDirectory)Resources</RecoveredResourceDirectory>
+    <RecoveredLibrarySourceDirectory>$(MSBuildThisFileDirectory)SourceLibraries</RecoveredLibrarySourceDirectory>
+    <RecoveredSourceLibraryMode Condition="'$(RecoveredSourceLibraryMode)' == ''">All</RecoveredSourceLibraryMode>
+    <AssemblySearchPaths>$(RecoveredDependencyDirectory);$(AssemblySearchPaths)</AssemblySearchPaths>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MSBuildProjectFullPath)' == '$(MSBuildThisFileDirectory)pvfUtility.csproj'">
+    <RecoveredWpfResourceMode Condition="'$(RecoveredWpfResourceMode)' == ''">Hybrid</RecoveredWpfResourceMode>
+    <RecoveredLegacyWpfResource>$(RecoveredResourceDirectory)\pvfUtility.g.resources</RecoveredLegacyWpfResource>
+    <RecoveredLegacyWpfResourceSha256>EF9C41C5B8C30CBFF195660077EB8016F2C8F06653F875B69618140322A3C86B</RecoveredLegacyWpfResourceSha256>
+    <RecoveredPvfResourceMergerProject>$(MSBuildThisFileDirectory)tools\PvfResourceMerger\PvfResourceMerger.csproj</RecoveredPvfResourceMergerProject>
+    <RecoveredPvfResourceMergerDll>$(MSBuildThisFileDirectory)tools\PvfResourceMerger\bin\$(Configuration)\net10.0\PvfResourceMerger.dll</RecoveredPvfResourceMergerDll>
+    <RecoveredGeneratedWpfResource>$(IntermediateOutputPath)$(AssemblyName).g.resources</RecoveredGeneratedWpfResource>
+    <RecoveredMergedWpfResourceDirectory>$(IntermediateOutputPath)RecoveredWpfResources\</RecoveredMergedWpfResourceDirectory>
+    <RecoveredMergedWpfResource>$(RecoveredMergedWpfResourceDirectory)$(AssemblyName).g.resources</RecoveredMergedWpfResource>
+    <RecoveredWpfReplacementManifest>$(RecoveredMergedWpfResourceDirectory)replacement-keys.txt</RecoveredWpfReplacementManifest>
+    <RecoveredWpfResourceExpectedCount>126</RecoveredWpfResourceExpectedCount>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MSBuildProjectFullPath)' == '$(MSBuildThisFileDirectory)pvfUtility.csproj' And '$(RecoveredWpfResourceMode)' == 'Legacy'">
+    <DefineConstants>$(DefineConstants);RECOVERED_WPF_LEGACY_RESOURCES</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RecoveredSourceLibraryMode)' == 'Leaf' Or '$(RecoveredSourceLibraryMode)' == 'Core' Or '$(RecoveredSourceLibraryMode)' == 'All'">
+    <DefineConstants>$(DefineConstants);RECOVERED_WHESTONE_CHATGPT_SOURCE</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RecoveredSourceLibraryMode)' == 'Binary' Or '$(RecoveredSourceLibraryMode)' == 'Leaf'">
+    <DefineConstants>$(DefineConstants);RECOVERED_LEGACY_PVFCODE_DOT</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RecoveredSourceLibraryMode)' == 'Binary' Or '$(RecoveredSourceLibraryMode)' == 'Leaf' Or '$(RecoveredSourceLibraryMode)' == 'Core'">
+    <DefineConstants>$(DefineConstants);RECOVERED_LEGACY_PVFCODE_SERVICES</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(RecoveredSourceLibraryMode)' == 'Leaf' Or '$(RecoveredSourceLibraryMode)' == 'Core' Or '$(RecoveredSourceLibraryMode)' == 'All'">
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\ICSharpCode.AvalonEdit\ICSharpCode.AvalonEdit.csproj">
+      <AssemblyName>ICSharpCode.AvalonEdit</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\pvfUtility.WebApi.Dto\pvfUtility.WebApi.Dto.csproj">
+      <AssemblyName>pvfUtility.WebApi.Dto</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\Swordfish.NET.CollectionsV3\Swordfish.NET.CollectionsV3.csproj">
+      <AssemblyName>Swordfish.NET.CollectionsV3</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\UnitComboLib\UnitComboLib.csproj">
+      <AssemblyName>UnitComboLib</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\Utools\Utools.csproj">
+      <AssemblyName>Utools</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\Whetstone.ChatGPT\Whetstone.ChatGPT.csproj">
+      <AssemblyName>Whetstone.ChatGPT</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\WpfRangeControls\WpfRangeControls.csproj">
+      <AssemblyName>WpfRangeControls</AssemblyName>
+    </RecoveredSourceProject>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(RecoveredSourceLibraryMode)' == 'Core' Or '$(RecoveredSourceLibraryMode)' == 'All'">
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\GMTool.Dot\GMTool.Dot.csproj">
+      <AssemblyName>GMTool.Dot</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\GMTool.Services\GMTool.Services.csproj">
+      <AssemblyName>GMTool.Services</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\GMTool.SqlModel\GMTool.SqlModel.csproj">
+      <AssemblyName>GMTool.SqlModel</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\HL\HL.csproj">
+      <AssemblyName>HL</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\PvfCode.Dot\PvfCode.Dot.csproj">
+      <AssemblyName>PvfCode.Dot</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\PvfCode.LoggerBase\PvfCode.LoggerBase.csproj">
+      <AssemblyName>PvfCode.LoggerBase</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\PvfCode.NPK.Utils\PvfCode.NPK.Utils.csproj">
+      <AssemblyName>PvfCode.NPK.Utils</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\ServiceLocator\ServiceLocator.csproj">
+      <AssemblyName>ServiceLocator</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\SevenZipSharp\SevenZipSharp.csproj">
+      <AssemblyName>SevenZipSharp</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\Vulild.Ionic.Zlib\Vulild.Ionic.Zlib.csproj">
+      <AssemblyName>Vulild.Ionic.Zlib</AssemblyName>
+    </RecoveredSourceProject>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(RecoveredSourceLibraryMode)' == 'All'">
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\PvfCode.Models\PvfCode.Models.csproj">
+      <AssemblyName>PvfCode.Models</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\PvfCode.Services\PvfCode.Services.csproj">
+      <AssemblyName>PvfCode.Services</AssemblyName>
+    </RecoveredSourceProject>
+    <RecoveredSourceProject Include="$(RecoveredLibrarySourceDirectory)\TextEditLib\TextEditLib.csproj">
+      <AssemblyName>TextEditLib</AssemblyName>
+    </RecoveredSourceProject>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectFullPath)' == '$(MSBuildThisFileDirectory)pvfUtility.csproj'">
+    <RecoveredSourceXaml Include="$(MSBuildProjectDirectory)\app.xaml">
+      <BamlLogicalName>app.baml</BamlLogicalName>
+      <Link>app.xaml</Link>
+    </RecoveredSourceXaml>
+    <RecoveredSourceXaml Include="$(MSBuildProjectDirectory)\views\viewscripteditor.xaml">
+      <BamlLogicalName>views/viewscripteditor.baml</BamlLogicalName>
+      <Link>views\viewscripteditor.xaml</Link>
+    </RecoveredSourceXaml>
+    <RecoveredSourceXaml Include="$(MSBuildProjectDirectory)\themes\styles\iconsdark.xaml">
+      <BamlLogicalName>themes/styles/iconsdark.baml</BamlLogicalName>
+      <Link>themes\styles\iconsdark.xaml</Link>
+    </RecoveredSourceXaml>
+  </ItemGroup>
+
+  <ItemGroup>
+    <RecoveredReadableXaml Include="$(MSBuildThisFileDirectory)**\*.xaml"
+                           Exclude="$(MSBuildThisFileDirectory)bin\**\*;$(MSBuildThisFileDirectory)obj\**\*" />
+
+    <ApplicationDefinition Remove="@(RecoveredReadableXaml)" />
+    <Page Remove="@(RecoveredReadableXaml)" />
+    <None Remove="@(RecoveredReadableXaml)" />
+    <None Include="@(RecoveredReadableXaml)" />
+
+    <None Remove="@(RecoveredSourceXaml)"
+          Condition="'$(MSBuildProjectFullPath)' == '$(MSBuildThisFileDirectory)pvfUtility.csproj' And ('$(RecoveredWpfResourceMode)' == 'Hybrid' Or '$(RecoveredWpfResourceMode)' == 'SourceOnly')" />
+    <Page Include="@(RecoveredSourceXaml)"
+          Condition="'$(MSBuildProjectFullPath)' == '$(MSBuildThisFileDirectory)pvfUtility.csproj' And ('$(RecoveredWpfResourceMode)' == 'Hybrid' Or '$(RecoveredWpfResourceMode)' == 'SourceOnly')">
+      <Generator>MSBuild:Compile</Generator>
+      <XamlRuntime>Wpf</XamlRuntime>
+      <SubType>Designer</SubType>
+    </Page>
+
+    <ApplicationDefinition Remove="$(RecoveredLibrarySourceDirectory)\**\*" />
+    <Compile Remove="$(RecoveredLibrarySourceDirectory)\**\*" />
+    <Content Remove="$(RecoveredLibrarySourceDirectory)\**\*" />
+    <EmbeddedResource Remove="$(RecoveredLibrarySourceDirectory)\**\*" />
+    <Page Remove="$(RecoveredLibrarySourceDirectory)\**\*" />
+    <Resource Remove="$(RecoveredLibrarySourceDirectory)\**\*" />
+
+    <RecoveredThemeAssembly Include="$(RecoveredDependencyDirectory)\DevExpress.Xpf.Themes.*.dll" />
+
+    <Reference Include="Microsoft.Extensions.Options">
+      <HintPath>$(RecoveredDependencyDirectory)\Microsoft.Extensions.Options.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="DevExpress.Xpf.Controls.v24.1">
+      <HintPath>$(RecoveredDependencyDirectory)\DevExpress.Xpf.Controls.v24.1.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="DevExpress.Xpf.PropertyGrid.v24.1">
+      <HintPath>$(RecoveredDependencyDirectory)\DevExpress.Xpf.PropertyGrid.v24.1.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="DevExpress.Xpf.TypedStyles.v24.1">
+      <HintPath>$(RecoveredDependencyDirectory)\DevExpress.Xpf.TypedStyles.v24.1.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="@(RecoveredThemeAssembly)">
+      <Private>true</Private>
+    </Reference>
+
+    <EmbeddedResource Include="$(RecoveredLegacyWpfResource)"
+                      Condition="'$(MSBuildProjectFullPath)' == '$(MSBuildThisFileDirectory)pvfUtility.csproj' And '$(RecoveredWpfResourceMode)' == 'Legacy'">
+      <LogicalName>pvfUtility.g.resources</LogicalName>
+    </EmbeddedResource>
+
+    <None Remove="$(RecoveredResourceDirectory)\AiAssistant\KnowledgePack\**\*" />
+    <Content Include="$(RecoveredResourceDirectory)\AiAssistant\KnowledgePack\**\*">
+      <Link>Resources\AgentKnowledge\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <TargetPath>Resources\AgentKnowledge\%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <AiAssistantKnowledge Include="$(RecoveredResourceDirectory)\AiAssistant\KnowledgePack\**\*" />
+
+    <Content Include="$(RecoveredDependencyDirectory)\**\*"
+             Exclude="$(RecoveredDependencyDirectory)\pvfUtility.dll;$(RecoveredDependencyDirectory)\pvfUtility.deps.json;$(RecoveredDependencyDirectory)\pvfUtility.runtimeconfig.json;$(RecoveredDependencyDirectory)\Exceptionless.dll;$(RecoveredDependencyDirectory)\Exceptionless.Wpf.dll;$(RecoveredDependencyDirectory)\AutoUpdater.NET.dll;$(RecoveredDependencyDirectory)\Whetstone.ChatGPT.dll;$(RecoveredDependencyDirectory)\Whetstone.ChatGPT.pdb">
+      <Link>%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectFullPath)' == '$(MSBuildThisFileDirectory)pvfUtility.csproj' And ('$(RecoveredWpfResourceMode)' == 'Hybrid' Or '$(RecoveredWpfResourceMode)' == 'SourceOnly')">
+    <ProjectReference Include="$(RecoveredPvfResourceMergerProject)"
+                      ReferenceOutputAssembly="false"
+                      Private="false">
+      <GlobalPropertiesToRemove>RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed;PublishReadyToRun;OutputPath;BaseOutputPath;BaseIntermediateOutputPath;Platform</GlobalPropertiesToRemove>
+    </ProjectReference>
+  </ItemGroup>
+
+  <ItemGroup Condition="'@(RecoveredSourceProject)' != ''">
+    <Reference Remove="@(RecoveredSourceProject->'%(AssemblyName)')" />
+    <Content Remove="@(RecoveredSourceProject->'$(RecoveredDependencyDirectory)\%(AssemblyName).dll')" />
+    <Content Remove="$(RecoveredDependencyDirectory)\**\UnitComboLib.resources.dll"
+             Condition="'$(RecoveredSourceLibraryMode)' == 'Leaf' Or '$(RecoveredSourceLibraryMode)' == 'Core' Or '$(RecoveredSourceLibraryMode)' == 'All'" />
+
+    <ProjectReference Include="@(RecoveredSourceProject)"
+                      Private="true"
+                      ReferenceOutputAssembly="true">
+      <GlobalPropertiesToRemove>OutputPath;BaseOutputPath;BaseIntermediateOutputPath</GlobalPropertiesToRemove>
+    </ProjectReference>
+  </ItemGroup>
+
+  <Target Name="ValidateRecoveredSourceLibraryMode" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(RecoveredSourceLibraryMode)' != 'Binary' And '$(RecoveredSourceLibraryMode)' != 'Leaf' And '$(RecoveredSourceLibraryMode)' != 'Core' And '$(RecoveredSourceLibraryMode)' != 'All'"
+           Text="RecoveredSourceLibraryMode must be Binary, Leaf, Core, or All." />
+  </Target>
+
+  <Target Name="PreferResolvedDependenciesForPublish"
+          AfterTargets="ComputeFilesToPublish"
+          BeforeTargets="_HandleFileConflictsForPublish">
+    <ItemGroup>
+      <_RecoveredLibPublishFile Include="@(ResolvedFileToPublish)"
+                                Condition="$([System.String]::Copy('%(ResolvedFileToPublish.FullPath)').StartsWith('$([MSBuild]::EnsureTrailingSlash($(RecoveredDependencyDirectory)))', System.StringComparison.OrdinalIgnoreCase))" />
+      <_PreferredPublishFile Include="@(ResolvedFileToPublish)"
+                             Condition="!$([System.String]::Copy('%(ResolvedFileToPublish.FullPath)').StartsWith('$([MSBuild]::EnsureTrailingSlash($(RecoveredDependencyDirectory)))', System.StringComparison.OrdinalIgnoreCase))" />
+
+      <ResolvedFileToPublish Remove="@(_RecoveredLibPublishFile)" />
+      <_RecoveredLibPublishFile Remove="@(_PreferredPublishFile)"
+                                MatchOnMetadata="RelativePath"
+                                MatchOnMetadataOptions="PathLike" />
+      <ResolvedFileToPublish Include="@(_RecoveredLibPublishFile)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ValidateRecoveredWpfResourceMode"
+          BeforeTargets="PrepareForBuild"
+          Condition="'$(MSBuildProjectFullPath)' == '$(MSBuildThisFileDirectory)pvfUtility.csproj'">
+    <Error Condition="!$([System.String]::Equals('$(RecoveredWpfResourceMode)', 'Legacy', System.StringComparison.Ordinal)) And !$([System.String]::Equals('$(RecoveredWpfResourceMode)', 'Hybrid', System.StringComparison.Ordinal)) And !$([System.String]::Equals('$(RecoveredWpfResourceMode)', 'SourceOnly', System.StringComparison.Ordinal))"
+           Text="RecoveredWpfResourceMode must be Legacy, Hybrid, or SourceOnly." />
+    <Error Condition="'$(RecoveredWpfResourceMode)' != 'SourceOnly' And !Exists('$(RecoveredLegacyWpfResource)')"
+           Text="The immutable legacy WPF resource container is missing: $(RecoveredLegacyWpfResource)" />
+    <Error Condition="'$(RecoveredWpfResourceMode)' != 'Legacy' And '$(UICulture)' != ''"
+           Text="Hybrid and SourceOnly currently require an empty UICulture because satellite .g.resources overlays are not implemented." />
+
+    <GetFileHash Files="$(RecoveredLegacyWpfResource)"
+                 Algorithm="SHA256"
+                 Condition="'$(RecoveredWpfResourceMode)' != 'SourceOnly'">
+      <Output TaskParameter="Items" ItemName="_RecoveredLegacyWpfResourceHash" />
+    </GetFileHash>
+    <Error Condition="'$(RecoveredWpfResourceMode)' != 'SourceOnly' And '%(_RecoveredLegacyWpfResourceHash.FileHash)' != '$(RecoveredLegacyWpfResourceSha256)'"
+           Text="Resources/pvfUtility.g.resources does not match the recovered baseline. Do not replace the immutable container without an explicit recovery audit." />
+
+    <ItemGroup>
+      <_RecoveredBamlLogicalName Include="@(RecoveredSourceXaml->'%(BamlLogicalName)')" />
+    </ItemGroup>
+    <Error Condition="$([System.String]::Copy('%(RecoveredSourceXaml.BamlLogicalName)').Contains('\'))"
+           Text="Recovered BAML logical names must use forward slashes: %(RecoveredSourceXaml.BamlLogicalName)" />
+    <RemoveDuplicates Inputs="@(RecoveredSourceXaml)">
+      <Output TaskParameter="Filtered" ItemName="_UniqueRecoveredSourceXaml" />
+    </RemoveDuplicates>
+    <RemoveDuplicates Inputs="@(_RecoveredBamlLogicalName)">
+      <Output TaskParameter="Filtered" ItemName="_UniqueRecoveredBamlLogicalName" />
+    </RemoveDuplicates>
+    <Error Condition="'@(RecoveredSourceXaml->Count())' != '@(_UniqueRecoveredSourceXaml->Count())'"
+           Text="RecoveredSourceXaml contains duplicate source paths." />
+    <Error Condition="'@(_RecoveredBamlLogicalName->Count())' != '@(_UniqueRecoveredBamlLogicalName->Count())'"
+           Text="RecoveredSourceXaml contains duplicate BAML logical names." />
+    <Error Condition="'$(RecoveredWpfResourceMode)' == 'SourceOnly' And '@(RecoveredSourceXaml->Count())' != '$(RecoveredWpfResourceExpectedCount)'"
+           Text="SourceOnly requires $(RecoveredWpfResourceExpectedCount) migrated XAML entries; found @(RecoveredSourceXaml->Count()). Use Hybrid until the migration ledger is complete." />
+  </Target>
+
+  <Target Name="ResetRecoveredGeneratedWpfResource"
+          BeforeTargets="MarkupCompilePass1"
+          Condition="'$(MSBuildProjectFullPath)' == '$(MSBuildThisFileDirectory)pvfUtility.csproj' And ('$(RecoveredWpfResourceMode)' == 'Hybrid' Or '$(RecoveredWpfResourceMode)' == 'SourceOnly') And '$(DesignTimeBuild)' != 'true'">
+    <Delete Files="$(RecoveredGeneratedWpfResource)" />
+  </Target>
+
+  <Target Name="MergeRecoveredWpfResources"
+          AfterTargets="MainResourcesGeneration"
+          BeforeTargets="PrepareResourceNames"
+          DependsOnTargets="ValidateRecoveredWpfResourceMode"
+          Condition="'$(MSBuildProjectFullPath)' == '$(MSBuildThisFileDirectory)pvfUtility.csproj' And '$(RecoveredWpfResourceMode)' == 'Hybrid' And '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(RecoveredPvfResourceMergerDll)')"
+           Text="PvfResourceMerger was not built at the expected path: $(RecoveredPvfResourceMergerDll)" />
+    <Error Condition="!Exists('$(RecoveredGeneratedWpfResource)')"
+           Text="The source-generated WPF resource overlay was not produced: $(RecoveredGeneratedWpfResource)" />
+    <MakeDir Directories="$(RecoveredMergedWpfResourceDirectory)" />
+    <WriteLinesToFile File="$(RecoveredWpfReplacementManifest)"
+                      Lines="@(RecoveredSourceXaml->'%(BamlLogicalName)')"
+                      Overwrite="true"
+                      Encoding="UTF-8" />
+    <Exec Command="dotnet &quot;$(RecoveredPvfResourceMergerDll)&quot; --base &quot;$(RecoveredLegacyWpfResource)&quot; --overlay &quot;$(RecoveredGeneratedWpfResource)&quot; --output &quot;$(RecoveredMergedWpfResource)&quot; --replacement-manifest &quot;$(RecoveredWpfReplacementManifest)&quot;" />
+    <Error Condition="!Exists('$(RecoveredMergedWpfResource)')"
+           Text="The merged WPF resource container was not produced: $(RecoveredMergedWpfResource)" />
+
+    <ItemGroup>
+      <EmbeddedResource Remove="$(RecoveredGeneratedWpfResource);$(RecoveredLegacyWpfResource);$(RecoveredMergedWpfResource)" />
+      <EmbeddedResource Include="$(RecoveredMergedWpfResource)">
+        <LogicalName>pvfUtility.g.resources</LogicalName>
+        <GenerateResource>false</GenerateResource>
+        <WithCulture>false</WithCulture>
+      </EmbeddedResource>
+      <_RecoveredFinalWpfResource Include="@(EmbeddedResource)"
+                                  Condition="'%(EmbeddedResource.LogicalName)' == 'pvfUtility.g.resources'" />
+      <FileWrites Include="$(RecoveredMergedWpfResource);$(RecoveredWpfReplacementManifest)" />
+    </ItemGroup>
+    <Error Condition="'@(_RecoveredFinalWpfResource->Count())' != '1'"
+           Text="Exactly one EmbeddedResource with logical name pvfUtility.g.resources is required; found @(_RecoveredFinalWpfResource->Count())." />
+  </Target>
+
+  <Target Name="ExcludeGitHubReleaseSymbolsFromPublish"
+          AfterTargets="PreferResolvedDependenciesForPublish"
+          BeforeTargets="_HandleFileConflictsForPublish"
+          Condition="'$(PublishProfile)' == 'GitHubRelease'">
+    <ItemGroup>
+      <_GitHubReleaseSymbol Include="@(ResolvedFileToPublish)"
+                           Condition="'%(ResolvedFileToPublish.Extension)' == '.pdb'" />
+      <ResolvedFileToPublish Remove="@(_GitHubReleaseSymbol)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="WriteRecoveredSourceLibraryManifest"
+          AfterTargets="Build"
+          Condition="'@(RecoveredSourceProject)' != ''">
+    <WriteLinesToFile File="$(TargetDir)recovered-source-libraries.txt"
+                      Lines="@(RecoveredSourceProject->'%(AssemblyName)|%(Filename)%(Extension)')"
+                      Overwrite="true"
+                      Encoding="UTF-8" />
+  </Target>
+
+  <Target Name="PublishRecoveredSourceLibraryManifest"
+          BeforeTargets="ComputeFilesToPublish"
+          DependsOnTargets="WriteRecoveredSourceLibraryManifest"
+          Condition="'@(RecoveredSourceProject)' != ''">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(TargetDir)recovered-source-libraries.txt">
+        <RelativePath>recovered-source-libraries.txt</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="RemoveRecoveredSourceLibraryManifest"
+          AfterTargets="Build"
+          Condition="'@(RecoveredSourceProject)' == ''">
+    <Delete Files="$(TargetDir)recovered-source-libraries.txt" />
+  </Target>
+
+  <Target Name="SynchronizeAiAssistantKnowledgeOutput"
+          AfterTargets="Build"
+          Condition="'$(AssemblyName)' == 'pvfUtility' And '@(AiAssistantKnowledge)' != ''">
+    <RemoveDir Directories="$(TargetDir)AgentKnowledge" />
+    <RemoveDir Directories="$(TargetDir)Resources\AgentKnowledge" />
+    <Copy SourceFiles="@(AiAssistantKnowledge)"
+          DestinationFiles="@(AiAssistantKnowledge->'$(TargetDir)Resources\AgentKnowledge\%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+
+  <Target Name="SynchronizeAiAssistantKnowledgePublish"
+          AfterTargets="Publish"
+          Condition="'$(AssemblyName)' == 'pvfUtility' And '$(PublishDir)' != '' And '@(AiAssistantKnowledge)' != ''">
+    <RemoveDir Directories="$(PublishDir)AgentKnowledge" />
+    <RemoveDir Directories="$(PublishDir)Resources\AgentKnowledge" />
+    <Copy SourceFiles="@(AiAssistantKnowledge)"
+          DestinationFiles="@(AiAssistantKnowledge->'$(PublishDir)Resources\AgentKnowledge\%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+
+</Project>

@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Optimize>true</Optimize>
+    <NoWarn>CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS0436</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="PvfCode.Models">
+      <HintPath>..\work\ref_publicized\PvfCode.Models.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="PvfCode.Services">
+      <HintPath>..\work\ref_publicized\PvfCode.Services.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="pvfUtility">
+      <HintPath>..\work\ref_publicized\pvfUtility.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Utools">
+      <HintPath>..\work\ref_publicized\Utools.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Collections.Pooled">
+      <HintPath>..\work\ref_publicized\Collections.Pooled.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="PvfCode.Dot">
+      <HintPath>..\work\ref_publicized\PvfCode.Dot.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="PvfCode.LoggerBase">
+      <HintPath>..\work\ref_publicized\PvfCode.LoggerBase.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="PvfUtility.FullFix.Compat">
+      <HintPath>..\work\ref_publicized\PvfUtility.FullFix.Compat.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

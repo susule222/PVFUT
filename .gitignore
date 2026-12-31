@@ -1,0 +1,40 @@
+# Build outputs & scratch
+bin/
+obj/
+out/
+work/
+extracted/
+helper/
+publish/
+packages/
+artifacts/
+
+# Large third-party assemblies (restore or extract from runtime bundle locally)
+pvfUtility-master/lib/
+
+# Executables, backups & game archives
+*.exe
+*.bak
+*.bak_*
+*.pvf
+*.npk
+*.zip
+*.7z
+*.tmp
+*.dmp
+*.log
+*.pem
+
+# Runtime user data & IDE files
+Options/
+Defaults/
+*.WebView2/
+.vs/
+.idea/
+*.user
+*.suo
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
