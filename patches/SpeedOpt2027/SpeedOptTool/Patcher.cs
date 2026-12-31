@@ -124,6 +124,9 @@ internal static partial class Program
                 count += Forward(mod, "PvfCode.ViewModels.NpcShopEditor.FindNpcShopSource", "Create", 0, hooksType, "FindNpcShopSourceCreate", castReturn: true);
                 count += Forward(mod, "PvfCode.ViewModels.NpcShopEditor.FindNpcShopSource", "get_NpcName", 0, hooksType, "FindNpcShopSourceGetNpcName");
                 count += Forward(mod, "PvfCode.ViewModels.NpcShopEditor.NpcShopEditorViewModel", "InitItemsSource", 0, hooksType, "NpcShopEditorInitItemsSource");
+                count += Forward(mod, "PvfCode.MainWindow", "LoadDockLayout", 0, hooksType, "MainWindowLoadDockLayout");
+                count += Forward(mod, "PvfCode.ViewModels.DocumentFolder.DocumentRoot", "AddControl", 1, hooksType, "DocumentRootAddControl", castReturn: true);
+                count += Forward(mod, "PvfCode.ViewModels.DocumentFolder.DocumentIndexViewModel", "LoadedView2", 1, hooksType, "DocumentIndexLoadedView2");
                 return count;
             });
     }

@@ -53,5 +53,25 @@
       <HintPath>..\work\extracted\files\DevExpress.Mvvm.v24.1.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="DevExpress.Xpf.Docking.v24.1">
+      <HintPath>..\work\extracted\files\DevExpress.Xpf.Docking.v24.1.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="DevExpress.Xpf.Core.v24.1">
+      <HintPath>..\work\extracted\files\DevExpress.Xpf.Core.v24.1.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="DevExpress.Xpf.Layout.v24.1.Core">
+      <HintPath>..\work\extracted\files\DevExpress.Xpf.Layout.v24.1.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Microsoft.Web.WebView2.Wpf">
+      <HintPath>..\work\extracted\files\Microsoft.Web.WebView2.Wpf.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Microsoft.Web.WebView2.Core">
+      <HintPath>..\work\extracted\files\Microsoft.Web.WebView2.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 </Project>

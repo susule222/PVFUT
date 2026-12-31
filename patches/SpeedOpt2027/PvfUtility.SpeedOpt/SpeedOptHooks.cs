@@ -6,6 +6,8 @@ using PvfCode;
 using PvfCode.Models.Pvf;
 using PvfCode.Models.Pvf.Enums;
 using PvfCode.Services.PvfNkpi;
+using PvfCode.ViewModels.DocumentFolder;
+using PvfCode.ViewModels.DocumentFolder.Enums;
 using PvfCode.ViewModels.TreeFolder;
 using Utools;
 
@@ -250,4 +252,14 @@ public static class SpeedOptHooks
 
     public static void NpcShopEditorInitItemsSource(object vm)
         => Shop100Bridge.NpcShopEditorInitItemsSource(vm);
+
+    // --- StartPage fixes (pvfUtility) ---
+    public static void MainWindowLoadDockLayout(object win)
+        => StartPageOpt.LoadDockLayout((MainWindow)win);
+
+    public static object DocumentRootAddControl(object root, int docType)
+        => StartPageOpt.AddControl((DocumentRoot)root, (PvfFileDocumentType)docType);
+
+    public static void DocumentIndexLoadedView2(object vm, object gridRoot)
+        => StartPageOpt.DocumentIndexLoadedView2((DocumentIndexViewModel)vm, (System.Windows.Controls.Grid)gridRoot);
 }
