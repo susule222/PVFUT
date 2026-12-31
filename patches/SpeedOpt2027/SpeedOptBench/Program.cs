@@ -80,6 +80,24 @@ internal static class Program
             }
             return VerifyNames(extra[0]);
         }
+        if (mode == "mem-bench")
+        {
+            if (extra.Length < 1)
+            {
+                Console.Error.WriteLine("Usage: SpeedOptBench mem-bench <runtimeDir> <pvfPath>");
+                return 1;
+            }
+            return MemBench(extra[0]);
+        }
+        if (mode == "save-test")
+        {
+            if (extra.Length < 1)
+            {
+                Console.Error.WriteLine("Usage: SpeedOptBench save-test <runtimeDir> <pvfPath>");
+                return 1;
+            }
+            return SaveTest(extra[0]);
+        }
         if (mode == "bench")
         {
             // Verify IgnoresAccessChecksTo works with real runtime DLLs
@@ -124,6 +142,180 @@ internal static class Program
             return 0;
         }
         return 1;
+    }
+
+    private static void PrintMem(string label)
+    {
+        long gcLive = GC.GetTotalMemory(forceFullCollection: true);
+        using var proc = Process.GetCurrentProcess();
+        proc.Refresh();
+        Console.WriteLine($"  [MEM] {label,-32} GC={gcLive / 1048576.0,7:F1} MB | WS={proc.WorkingSet64 / 1048576.0,7:F1} MB | Priv={proc.PrivateMemorySize64 / 1048576.0,7:F1} MB");
+    }
+
+    private static int MemBench(string pvfPath)
+    {
+        if (!File.Exists(pvfPath))
+        {
+            Console.Error.WriteLine($"Missing PVF: {pvfPath}");
+            return 2;
+        }
+        Console.WriteLine($"=== MEM-BENCH: {pvfPath} ({new FileInfo(pvfPath).Length / 1048576.0:F1} MB) ===");
+        PrintMem("0. Startup");
+
+        var sw = Stopwatch.StartNew();
+        var grp = new PvfGroup();
+        bool ok = grp.OpenPvfPack(pvfPath, new NullProgress()).GetAwaiter().GetResult();
+        long tOpen = sw.ElapsedMilliseconds;
+        Console.WriteLine($"OpenPvfPack ok={ok}, ms={tOpen}, fileCount={grp.FileList?.Count ?? 0:N0}, pool={Cn100._poolTexts?.Count ?? -1:N0}");
+        // Also check Cn100.LastEnsureError / pool / GC breakdown in MemBench
+        PrintMem("1. After OpenPvfPack");
+        Console.WriteLine($"    [DEBUG] pool[0]=[{Cn100._poolTexts?[0]}] safeNameId={Cn100.SafeStringTableId(grp.Strtable, "[name]")}");
+
+        // Wait for background grp.Init()
+        sw.Restart();
+        int last = -1, stable = 0;
+        while (sw.ElapsedMilliseconds < 45000)
+        {
+            int cur = (grp.ListFileTable.CodeDic?.Count ?? 0) * 10000 + (grp.ListFileTable.LstCountCode?.Count ?? 0);
+            if ((grp.ListFileTable.CodeDic?.Count ?? 0) > 0 && cur == last) { if (++stable >= 5) break; }
+            else { stable = 0; last = cur; }
+            System.Threading.Thread.Sleep(200);
+        }
+        Console.WriteLine($"Background Init wait ms={sw.ElapsedMilliseconds}, codeDics={grp.ListFileTable.CodeDic?.Count ?? 0}");
+        PrintMem("2. After Background Init");
+
+        grp.PvfIsOpen = true;
+        sw.Restart();
+        var tg = new TreeGroup(TreeViewType.FileList);
+        tg.Trees = new ObservableConcurrentDictionaryEx<string, PvfTreeFileBase>();
+        tg.CreateTreeTaskAsync(new PooledList<string>(grp.FileList.Keys), grp, tg._Trees).GetAwaiter().GetResult();
+        long tTree = sw.ElapsedMilliseconds;
+        int fileCount = tg.FileCount;
+        Console.WriteLine($"TreeGroup built ms={tTree}, rootKeys={tg._Trees.Keys.Count}, tg.FileCount={fileCount:N0} (matches FileList={fileCount == grp.FileList.Count})");
+        PrintMem("3. After TreeGroup");
+
+        // Expand exact path from screenshot via FilePathGetTreeNode
+        string target = grp.FileList.Keys.FirstOrDefault(k => k.EndsWith("imperialknight/avatar/coat/118500009.equ", StringComparison.OrdinalIgnoreCase))
+                     ?? grp.FileList.Keys.FirstOrDefault(k => k.EndsWith(".equ", StringComparison.OrdinalIgnoreCase));
+        if (target != null)
+        {
+            sw.Restart();
+            var found = tg.FilePathGetTreeNode(target, tg._Trees);
+            string nodeName = found?.Value?.ItemName ?? "(missing)";
+            string safeName = Cn100.SafeItemNameByFile(grp, grp.FileList[target]) ?? "";
+            Console.WriteLine($"Expand [{target}] ms={sw.ElapsedMilliseconds}: Tree.ItemName=[{Escape(nodeName)}] Safe=[{Escape(safeName)}]");
+        }
+        PrintMem("4. After Expand + ItemName");
+
+        // SearchFileList test
+        sw.Restart();
+        tg.SearchPanelOptions.FilePath = true;
+        tg.SearchPanelOptions.ItemName = false;
+        tg.SearchPanelOptions.Comment = false;
+        tg.SearchPanelOptions.ItemCode = false;
+        tg._SearchResultTrees = new ObservableConcurrentDictionaryEx<string, PvfTreeFileBase>();
+        int hits = tg.SearchFileList("118500009").GetAwaiter().GetResult();
+        Console.WriteLine($"SearchFileList('118500009') ms={sw.ElapsedMilliseconds}, hits={hits}");
+        PrintMem("5. After SearchFileList");
+
+        // Clear & reclaim
+        // Track weak references to see what survived Clear + GC
+        var wrGrp = new WeakReference(grp);
+        var wrArc = new WeakReference(grp.WxF2V56eDh);
+        var wrPool = new WeakReference(grp.WxF2V56eDh?.StringPool);
+        var wrStrs = new WeakReference(grp.WxF2V56eDh?.StringPool?.OldStrings);
+        var wrFiles = new WeakReference(grp.FileList);
+        var wrTg = new WeakReference(tg);
+
+        tg.Clear();
+        tg = null;
+        grp.Clear();
+        grp = null;
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
+        PrintMem("6. After Clear + GC");
+        Console.WriteLine($"    [DEBUG] after Clear: _archive==null:{Cn100._archive == null}, _poolOwner==null:{Cn100._poolOwner == null}, _poolTexts==null:{Cn100._poolTexts == null}, _locOwner==null:{Cn100._locOwner == null}, _tagIds==null:{Cn100._tagIds == null}");
+        Console.WriteLine($"    [WEAK] alive: grp={wrGrp.IsAlive} arc={wrArc.IsAlive} pool={wrPool.IsAlive} strs={wrStrs.IsAlive} files={wrFiles.IsAlive} tg={wrTg.IsAlive}");
+        System.Threading.Thread.Sleep(5000);
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
+        PrintMem("7. After 5s + GC");
+        Console.WriteLine($"    [WEAK 5s] alive: grp={wrGrp.IsAlive} arc={wrArc.IsAlive} pool={wrPool.IsAlive} strs={wrStrs.IsAlive} files={wrFiles.IsAlive} tg={wrTg.IsAlive}");
+
+        Console.WriteLine($"ERRORS: ItemName=[{Cn100.LastItemNameError}] GetName=[{Cn100.LastGetNameError}] Loc=[{Cn100.LastLocError}]");
+        return (ok && fileCount > 0 && string.IsNullOrEmpty(Cn100.LastItemNameError) && string.IsNullOrEmpty(Cn100.LastGetNameError)) ? 0 : 3;
+    }
+
+    private static int SaveTest(string pvfPath)
+    {
+        if (!File.Exists(pvfPath))
+        {
+            Console.Error.WriteLine($"Missing PVF: {pvfPath}");
+            return 2;
+        }
+        string outOrig = Path.Combine(Path.GetTempPath(), "pvf_memopt_save_orig.pvf");
+        string outMod = Path.Combine(Path.GetTempPath(), "pvf_memopt_save_mod.pvf");
+        if (File.Exists(outOrig)) File.Delete(outOrig);
+        if (File.Exists(outMod)) File.Delete(outMod);
+
+        Console.WriteLine($"=== SAVE-TEST: {pvfPath} ===");
+        var grp = new PvfGroup();
+        bool ok = grp.OpenPvfPack(pvfPath, new NullProgress()).GetAwaiter().GetResult();
+        if (!ok) { Console.Error.WriteLine("Open failed!"); return 2; }
+        int origCount = grp.FileList.Count;
+        string sampleKey = grp.FileList.Keys.FirstOrDefault(k => k.EndsWith(".equ", StringComparison.OrdinalIgnoreCase)) ?? grp.FileList.Keys.First();
+        var samplePf = grp.FileList[sampleKey];
+        byte[] sampleOrig = (byte[])(Cn100.EnsureFileData(samplePf)?.Clone() ?? Array.Empty<byte>());
+        int sampleOrigLen = samplePf.DataLen;
+
+        // 1. SaveOriginal
+        var sw = Stopwatch.StartNew();
+        grp.WxF2V56eDh.SaveOriginal(outOrig, new NullProgress());
+        Console.WriteLine($"SaveOriginal -> {outOrig} ({new FileInfo(outOrig).Length:N0} B) in {sw.ElapsedMilliseconds} ms");
+
+        var grp2 = new PvfGroup();
+        bool ok2 = grp2.OpenPvfPack(outOrig, new NullProgress()).GetAwaiter().GetResult();
+        var pf2 = grp2.FileList[sampleKey];
+        byte[] d2 = Cn100.EnsureFileData(pf2) ?? Array.Empty<byte>();
+        bool match1 = ok2 && grp2.FileList.Count == origCount && pf2.DataLen == sampleOrigLen && d2.AsSpan(0, sampleOrigLen).SequenceEqual(sampleOrig.AsSpan(0, sampleOrigLen));
+        Console.WriteLine($"Re-open SaveOriginal ok={ok2}, count={grp2.FileList.Count:N0}/{origCount:N0}, sampleMatch={match1}");
+        grp2.Clear();
+
+        // 2. SaveWithTemplate (add a real binary dummy file and verify sample item name + bytes)
+        string sampleNameBefore = Cn100.SafeItemNameByFile(grp, samplePf) ?? "";
+        var addedPf = new PvfFile("speedopt_memtest_dummy.bin");
+        byte[] dummyData = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02, 0x03, 0x04, 0x55, 0xAA, 0x11, 0x22 };
+        addedPf.InitPlainFile(dummyData, dummyData.Length, isUpdated: true);
+        addedPf.IsNewFile = true;
+        addedPf.ContainerFormat = PvfContainerFormat.NewNkpi;
+        addedPf.NewPvfDataType = 0;
+        grp.FileList[addedPf.FileName] = addedPf;
+        grp.PvfIsOpen = true;
+        sw.Restart();
+        var res = grp.SavePvfPack(outMod, false, new NullProgress(), true).GetAwaiter().GetResult();
+        Console.WriteLine($"SaveWithTemplate -> {outMod} ({(File.Exists(outMod) ? new FileInfo(outMod).Length : 0):N0} B) in {sw.ElapsedMilliseconds} ms, err=[{res?.Msg}]");
+
+        var grp3 = new PvfGroup();
+        bool ok3 = grp3.OpenPvfPack(outMod, new NullProgress()).GetAwaiter().GetResult();
+        bool hasDummy = grp3.FileList.TryGetValue("speedopt_memtest_dummy.bin", out var dummyRead);
+        byte[] dummyBytes = hasDummy ? (Cn100.EnsureFileData(dummyRead) ?? Array.Empty<byte>()) : Array.Empty<byte>();
+        bool dummyMatch = hasDummy && dummyRead.DataLen == dummyData.Length && dummyBytes.AsSpan(0, dummyData.Length).SequenceEqual(dummyData);
+        var pf3 = grp3.FileList[sampleKey];
+        string sampleNameAfter = Cn100.SafeItemNameByFile(grp3, pf3) ?? "";
+        byte[] d3 = Cn100.EnsureFileData(pf3) ?? Array.Empty<byte>();
+        bool sampleNameMatch = sampleNameBefore == sampleNameAfter && !string.IsNullOrEmpty(sampleNameAfter);
+        bool sampleLenMatch = pf3.DataLen == sampleOrigLen;
+        Console.WriteLine($"Re-open SaveWithTemplate ok={ok3}, count={grp3.FileList.Count:N0}/{origCount + 1:N0}, dummyMatch={dummyMatch}, sampleName=[{sampleNameBefore}]->[{sampleNameAfter}] (match={sampleNameMatch}), sampleLenMatch={sampleLenMatch}");
+        if (!dummyMatch)
+            Console.WriteLine($"  DEBUG dummy: has={hasDummy}, idx={dummyRead?.NewPvfOriginalIndex}, dt={dummyRead?.NewPvfDataType}, dl={dummyRead?.DataLen}/{dummyData.Length}, buf={dummyBytes.Length}, err=[{Cn100.LastEnsureError}]");
+        grp3.Clear();
+        grp.Clear();
+
+        try { File.Delete(outOrig); } catch { }
+        try { File.Delete(outMod); } catch { }
+        return (match1 && ok3 && dummyMatch && sampleNameMatch && sampleLenMatch) ? 0 : 4;
     }
 
     private static int VerifyNames(string pvfPath)

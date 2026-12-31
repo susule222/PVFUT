@@ -38,6 +38,16 @@ internal static partial class Program
                 count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "InitFromStrings", 2, hooksType, "StringtableInitFromStrings");
                 count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "Loadstringtable", 3, hooksType, "StringtableLoadstringtable");
                 count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "CreateStringTable", 1, hooksType, "StringtableCreateStringTable");
+                count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "Clear", 0, hooksType, "StringtableClear");
+                count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "IsAny", 0, hooksType, "StringtableIsAny");
+                count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "GetStringItem", 2, hooksType, "StringtableGetStringItem");
+                count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "GetStringTableId", 1, hooksType, "StringtableGetStringTableId");
+                count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "AppendFromStrings", 2, hooksType, "StringtableAppendFromStrings");
+                count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "AddStringItem", 1, hooksType, "StringtableAddStringItem");
+                count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "FindStringItem", 5, hooksType, "StringtableFindStringItem");
+                count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "SearchPanelGetKeywords", 1, hooksType, "StringtableSearchPanelGetKeywords");
+                count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "WebApiGetStringTab", 0, hooksType, "StringtableWebApiGetStringTab");
+                count += Forward(mod, "PvfCode.Models.Pvf.Stringtable", "GetDocumentText", 0, hooksType, "StringtableGetDocumentText");
                 count += Forward(mod, "PvfCode.Models.Pvf.StringView", "InitStringData", 3, hooksType, "StringViewInitStringData");
                 return count;
             });
@@ -62,16 +72,27 @@ internal static partial class Program
                 count += Forward(mod, "Cn100Outer.Cn100", "EncodeFromLegacyScript", 4, hooksType, "Cn100EncodeFromLegacyScript");
                 count += Forward(mod, "Cn100Outer.Cn100", "TrimChunkCache_Unlocked20261104", 1, hooksType, "Cn100TrimChunkCacheUnlocked");
                 count += Forward(mod, "Cn100Outer.Cn100", "EnforceChunkBudget_Unlocked20261104", 1, hooksType, "Cn100EnforceChunkBudgetUnlocked");
+                count += Forward(mod, "Cn100Outer.Cn100", "StrTableGet", 2, hooksType, "Cn100StrTableGet");
 
                 count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiArchive", "Open", 1, hooksType, "NewNkpiArchiveOpen", castReturn: true);
                 count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiArchive", "wUsdjhHhZU_Unlocked20261104", 1, hooksType, "NewNkpiGetChunkUnlocked");
+                count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiArchive", "EASd55wMlM", 1, hooksType, "NewNkpiGetRawChunkSlice");
+                count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiArchive", "SaveOriginal", 2, hooksType, "NewNkpiSaveOriginal");
+                count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiArchive", "SaveWithTemplate", 5, hooksType, "NewNkpiSaveWithTemplate");
                 count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiArchive", "CombinePath", 2, hooksType, "NewNkpiCombinePath");
                 count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiArchive", "NormalizePath", 1, hooksType, "NewNkpiNormalizePath");
                 count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiDecryptor", "ZlibDecompress", 1, hooksType, "NewNkpiZlibDecompress");
                 count += PatchNewNkpiStringPoolCtor(mod, hooksType);
+                count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiStringPool", "Resolve", 1, hooksType, "NewNkpiPoolResolve");
+                count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiStringPool", "GetOldIdByMagic", 1, hooksType, "NewNkpiPoolGetOldIdByMagic");
+                count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiStringPool", "GetMagicByOldId", 2, hooksType, "NewNkpiPoolGetMagicByOldId");
+                count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiStringPool", "GetOrAddMagic", 1, hooksType, "NewNkpiPoolGetOrAddMagic");
+                count += Forward(mod, "PvfCode.Services.PvfNkpi.NewNkpiStringPool", "ToNameBytes", 0, hooksType, "NewNkpiPoolToNameBytes");
 
                 count += Forward(mod, "PvfCode.PvfGroup", "OpenPvfPack", 2, hooksType, "PvfGroupOpenPvfPack");
                 count += Forward(mod, "PvfCode.PvfGroup", "y7yM1yqr4", 2, hooksType, "PvfGroupOpenNewNkpi");
+                count += Forward(mod, "PvfCode.PvfGroup", "elOh2Oib4", 0, hooksType, "PvfGroupHasChanges");
+                count += Forward(mod, "PvfCode.PvfGroup", "IavtLc8XT", 1, hooksType, "PvfGroupPostSaveRefresh");
                 count += Forward(mod, "PvfCode.Services.ServiceItemCodeTable", "Init", 1, hooksType, "ServiceItemCodeTableInit");
                 count += Forward(mod, "PvfCode.Services.ServiceItemCodeTable", "LoadLstFileItemCodes", 2, hooksType, "ServiceItemCodeTableLoadLst");
                 return count;
@@ -87,6 +108,13 @@ internal static partial class Program
             {
                 int count = 0;
                 count += Forward(mod, "PvfCode.ViewModels.TreeFolder.TreeGroup", "CreateTreeTaskAsync", 3, hooksType, "TreeGroupCreateTreeTaskAsync");
+                count += Forward(mod, "PvfCode.ViewModels.TreeFolder.TreeGroup", "GetFileCount", 0, hooksType, "TreeGroupGetFileCount");
+                count += Forward(mod, "PvfCode.ViewModels.TreeFolder.TreeGroup", "SearchFileList", 1, hooksType, "TreeGroupSearchFileList");
+                count += Forward(mod, "PvfCode.ViewModels.TreeFolder.TreeGroup", "Clear", 0, hooksType, "TreeGroupClear");
+                count += Forward(mod, "PvfCode.PvfTreeFileBase", "get_Children", 0, hooksType, "NodeGetChildren", castReturn: true);
+                count += Forward(mod, "PvfCode.PvfTreeFileBase", "HaveChildren", 0, hooksType, "NodeHaveChildren");
+                count += Forward(mod, "PvfCode.PvfTreeFileBase", "ChildrenCount", 0, hooksType, "NodeChildrenCount");
+                count += Forward(mod, "PvfCode.PvfTreeFileBase", "Order", 0, hooksType, "NodeOrder");
                 count += Forward(mod, "PvfCode.ItemNameCache", "Load", 0, hooksType, "ItemNameCacheLoad");
                 count += Forward(mod, "PvfCode.AppCore", "ClearMemory", 0, hooksType, "AppCoreClearMemory");
                 return count;

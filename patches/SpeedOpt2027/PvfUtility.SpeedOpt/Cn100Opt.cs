@@ -14,9 +14,9 @@ namespace PvfUtility.SpeedOpt;
 
 public static class Cn100Opt
 {
-    private const int ChunkBudgetCount = 512;
-    private const long ChunkBudgetBytes = 201326592L;
-    private const long LoadedBudgetBytes = 67108864L;
+    private const int ChunkBudgetCount = 256;
+    private const long ChunkBudgetBytes = 48L * 1024 * 1024;
+    private const long LoadedBudgetBytes = 32L * 1024 * 1024;
     private const int FileReadBufferSize = 1024 * 1024;
     private const int SegmentSize = 10485760;
     private const int SegmentHead = 10240;
@@ -245,14 +245,36 @@ public static class Cn100Opt
         try
         {
             int idx = pf.NewPvfOriginalIndex;
-            var entries = arc.Entries;
-            if ((uint)idx >= (uint)entries.Count)
-                return cur;
+            int dataSize;
+            int dataType;
+            int chunkIndex;
+            int dataOffset;
 
-            NewNkpiFileEntry entry = entries[idx];
-            if (entry.DataSize <= 0)
+            if (DiskBackedArchive.Table.TryGetValue(arc, out var disk) && disk.Entries != null)
             {
-                if (entry.DataType == 1)
+                if ((uint)idx >= (uint)disk.Entries.Length)
+                    return cur;
+                ref readonly var ce = ref disk.Entries[idx];
+                dataSize = ce.DataSize;
+                dataType = ce.DataType;
+                chunkIndex = ce.ChunkIndex;
+                dataOffset = ce.DataOffset;
+            }
+            else
+            {
+                var entries = arc.Entries;
+                if ((uint)idx >= (uint)entries.Count)
+                    return cur;
+                NewNkpiFileEntry entry = entries[idx];
+                dataSize = entry.DataSize;
+                dataType = entry.DataType;
+                chunkIndex = entry.ChunkIndex;
+                dataOffset = entry.DataOffset;
+            }
+
+            if (dataSize <= 0)
+            {
+                if (dataType == 1)
                 {
                     byte[] emptyScript = new byte[2] { 176, 208 };
                     pf.InitPlainFile(emptyScript, 2, isUpdated: false);
@@ -261,11 +283,11 @@ public static class Cn100Opt
                 return Array.Empty<byte>();
             }
 
-            byte[] raw = arc.GetFileRawData(entry);
+            byte[] raw = NewNkpiOpt.GetFileRawData(arc, chunkIndex, dataOffset, dataSize);
             if (raw == null || raw.Length == 0)
                 return cur;
 
-            if (entry.DataType == 1)
+            if (dataType == 1)
             {
                 raw = DecodeToLegacyScript(raw, arc.StringPool);
             }
@@ -296,7 +318,8 @@ public static class Cn100Opt
         dst[0] = 176;
         dst[1] = 208;
 
-        var oldMap = sp.ECpmmZ8jAc;
+        CompactPoolState.PoolTable.TryGetValue(sp, out var compact);
+        var oldMap = compact == null ? sp.ECpmmZ8jAc : null;
         int w = 2;
         for (int i = 0; i < count; i++)
         {
@@ -315,8 +338,16 @@ public static class Cn100Opt
                 case 5:
                 case 6:
                 case 7:
-                    if (!oldMap.TryGetValue(val, out int oldId))
+                    int oldId;
+                    if (compact != null)
+                    {
+                        if (!compact.TryGetOldIdByMagic(val, out oldId))
+                            oldId = compact.GetOldIdByMagic(sp, val);
+                    }
+                    else if (!oldMap.TryGetValue(val, out oldId))
+                    {
                         oldId = sp.GetOldIdByMagic(val);
+                    }
                     dst[w] = b == 3 ? (byte)5 : (byte)(b + 1);
                     val = oldId;
                     break;
@@ -377,7 +408,9 @@ public static class Cn100Opt
             return Array.Empty<byte>();
 
         NewNkpiStringPool sp = pool as NewNkpiStringPool;
-        var magicMap = sp?.CDXmZ0QI82;
+        CompactPoolState compact = null;
+        if (sp != null) CompactPoolState.PoolTable.TryGetValue(sp, out compact);
+        var magicMap = (sp != null && compact == null) ? sp.CDXmZ0QI82 : null;
         Func<int, string> resolver = resolveOldString as Func<int, string>;
         if (sp != null)
             BindPoolState(sp);
@@ -398,12 +431,12 @@ public static class Cn100Opt
             {
                 case 2: outB = 0; break;
                 case 4: outB = 2; break;
-                case 5: outB = 3; val = LookupMagic(val, sp, magicMap, resolver); break;
-                case 6: outB = 5; val = LookupMagic(val, sp, magicMap, resolver); break;
-                case 7: outB = 6; val = LookupMagic(val, sp, magicMap, resolver); break;
-                case 8: outB = 7; val = LookupMagic(val, sp, magicMap, resolver); break;
+                case 5: outB = 3; val = LookupMagic(val, sp, compact, magicMap, resolver); break;
+                case 6: outB = 5; val = LookupMagic(val, sp, compact, magicMap, resolver); break;
+                case 7: outB = 6; val = LookupMagic(val, sp, compact, magicMap, resolver); break;
+                case 8: outB = 7; val = LookupMagic(val, sp, compact, magicMap, resolver); break;
                 case 9: outB = 8; break;
-                case 10: outB = 6; val = LookupMagic(val, sp, magicMap, resolver); break;
+                case 10: outB = 6; val = LookupMagic(val, sp, compact, magicMap, resolver); break;
                 case 3:
                     byte origB = (byte)((val >> 24) & 0xFF);
                     if (origB == 0) continue;
@@ -424,8 +457,14 @@ public static class Cn100Opt
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int LookupMagic(int oldId, NewNkpiStringPool sp, Dictionary<int, int> magicMap, Func<int, string> resolver)
+    private static int LookupMagic(int oldId, NewNkpiStringPool sp, CompactPoolState compact, Dictionary<int, int> magicMap, Func<int, string> resolver)
     {
+        if (compact != null)
+        {
+            if (compact.TryGetMagicByOldId(oldId, out int cm))
+                return cm;
+            return compact.GetMagicByOldId(sp, oldId, resolver);
+        }
         if (magicMap != null && magicMap.TryGetValue(oldId, out int magic))
             return magic;
         if (sp != null)
@@ -538,6 +577,10 @@ public static class Cn100Opt
             state.Order.Clear();
             state.Sizes.Clear();
             state.TotalBytes = 0;
+        }
+        if (DiskBackedArchive.Table.TryGetValue(arc, out var disk))
+        {
+            disk.CloseHandle();
         }
         // NO blocking GC.Collect() + WaitForPendingFinalizers() + GC.Collect()!
     }

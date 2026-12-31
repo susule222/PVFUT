@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>false</ImplicitUsings>
+    <AssemblyName>DynamicSplashHelper</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="pvfUtility"><HintPath>..\extracted\pvfUtility.dll</HintPath></Reference>
+    <Reference Include="DevExpress.Xpf.Core.v24.1"><HintPath>..\extracted\DevExpress.Xpf.Core.v24.1.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

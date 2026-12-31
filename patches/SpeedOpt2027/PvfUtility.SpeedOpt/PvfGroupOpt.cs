@@ -54,56 +54,91 @@ public static class PvfGroupOpt
             Cn100._archive = arc;
             Cn100Opt.BindPoolState(arc.StringPool);
 
-            var entries = arc.Entries;
-            int count = entries.Count;
-            string[] keys = new string[count];
-            PvfFile[] files = new PvfFile[count];
+            DiskBackedArchive.Table.TryGetValue(arc, out var disk);
+            CompactEntry[] cEntries = disk?.Entries;
+            var pool = arc.StringPool;
+            CompactPoolState.PoolTable.TryGetValue(pool, out var compactPool);
+            var fallbackEntries = cEntries == null ? arc.Entries : null;
+            int count = cEntries != null ? cEntries.Length : fallbackEntries.Count;
+
             byte[] emptyData = Array.Empty<byte>();
-
-            // Build all PvfFile metadata objects in chunked parallel — ZERO file decompression/decoding,
-            // ZERO byte[] name alloc (shared EmptyNameBytes), ZERO DoNotify calls!
-            Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, count), range =>
-            {
-                for (int i = range.Item1; i < range.Item2; i++)
-                {
-                    var entry = entries[i];
-                    string text = NewNkpiOpt.CombinePath(entry.Path, entry.Name);
-                    if (string.IsNullOrWhiteSpace(text))
-                        text = "unknown_" + i;
-
-                    uint nh = ComputeFileNameHashInline(text);
-
-                    var pf = (PvfFile)RuntimeHelpers.GetUninitializedObject(typeof(PvfFile));
-                    pf.ahLLv0s7gq = text;
-                    pf.rG3LqXKLYP = EmptyNameBytes;
-                    pf.a4DLwoiWVn = nh;
-                    pf.n6uLeGhF4x = nh;
-                    pf.ufrLVGBfZR = emptyData;
-                    pf.IivLBWuM1v = 0;
-                    pf.WTkLR9s850 = PvfContainerFormat.NewNkpi;
-                    pf.raPL9kc9Ea = entry.DataType;
-                    pf.k5WL1Jwojo = entry.OriginalIndex;
-                    pf.VXULMnU5T0 = false;
-                    pf.HfLL269w1y = false;
-
-                    keys[i] = text;
-                    files[i] = pf;
-                }
-            });
-
             var fileList = new Dictionary<string, PvfFile>(count);
-            for (int i = 0; i < count; i++)
+
+            // Process in 65K batches so scratch arrays stay tiny (~1 MB instead of ~102 MB!)
+            const int BatchSize = 65536;
+            string[] keys = new string[Math.Min(BatchSize, Math.Max(1, count))];
+            PvfFile[] files = new PvfFile[keys.Length];
+
+            for (int baseIdx = 0; baseIdx < count; baseIdx += BatchSize)
             {
-                string k = keys[i];
-                if (!fileList.TryAdd(k, files[i]))
+                int batchLen = Math.Min(BatchSize, count - baseIdx);
+                Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, batchLen), range =>
                 {
-                    string dup = k;
-                    do
+                    for (int j = range.Item1; j < range.Item2; j++)
                     {
-                        dup += "(diff)";
-                    } while (!fileList.TryAdd(dup, files[i]));
+                        int i = baseIdx + j;
+                        string ep;
+                        string en;
+                        int dataType;
+                        int origIdx;
+                        if (cEntries != null)
+                        {
+                            ref readonly var ce = ref cEntries[i];
+                            ep = compactPool != null ? compactPool.Resolve(pool, ce.PathOffset) : pool.Resolve(ce.PathOffset);
+                            en = compactPool != null ? compactPool.Resolve(pool, ce.NameOffset) : pool.Resolve(ce.NameOffset);
+                            dataType = ce.DataType;
+                            origIdx = i;
+                        }
+                        else
+                        {
+                            var entry = fallbackEntries[i];
+                            ep = entry.Path;
+                            en = entry.Name;
+                            dataType = entry.DataType;
+                            origIdx = entry.OriginalIndex;
+                        }
+
+                        string text = NewNkpiOpt.CombinePath(ep, en);
+                        if (string.IsNullOrWhiteSpace(text))
+                            text = "unknown_" + i;
+
+                        uint nh = ComputeFileNameHashInline(text);
+
+                        var pf = (PvfFile)RuntimeHelpers.GetUninitializedObject(typeof(PvfFile));
+                        pf.ahLLv0s7gq = text;
+                        pf.rG3LqXKLYP = EmptyNameBytes;
+                        pf.a4DLwoiWVn = nh;
+                        pf.n6uLeGhF4x = nh;
+                        pf.ufrLVGBfZR = emptyData;
+                        pf.IivLBWuM1v = 0;
+                        pf.WTkLR9s850 = PvfContainerFormat.NewNkpi;
+                        pf.raPL9kc9Ea = dataType;
+                        pf.k5WL1Jwojo = origIdx;
+                        pf.VXULMnU5T0 = false;
+                        pf.HfLL269w1y = false;
+
+                        keys[j] = text;
+                        files[j] = pf;
+                    }
+                });
+
+                for (int j = 0; j < batchLen; j++)
+                {
+                    string k = keys[j];
+                    if (!fileList.TryAdd(k, files[j]))
+                    {
+                        string dup = k;
+                        do
+                        {
+                            dup += "(diff)";
+                        } while (!fileList.TryAdd(dup, files[j]));
+                    }
+                    keys[j] = null;
+                    files[j] = null;
                 }
             }
+            keys = null;
+            files = null;
             grp.FileList = fileList;
             progress?.Report(1.0);
 
@@ -224,6 +259,7 @@ public static class PvfGroupOpt
                             progress?.Report(ProgressHelper.GetProgressNum(i, fileCount));
                     }
 
+                    treeBuf = null;
                     grp.FileList = fileList;
                     long dataBase = fs.Position;
 
@@ -259,6 +295,7 @@ public static class PvfGroupOpt
                         for (int k = 0; k < pad; k++)
                             buf[pf.IivLBWuM1v + k] = 0;
                     });
+                    dataFiles = null;
 
                     progress?.Report(100.0);
                 }
@@ -486,6 +523,118 @@ public static class PvfGroupOpt
                 return s.Replace('\\', '/').ToLowerInvariant();
         }
         return s;
+    }
+
+    public static bool PvfGroupHasChanges(PvfGroup grp)
+    {
+        var arc = grp.WxF2V56eDh;
+        var fileList = grp.FileList;
+        if (arc == null || fileList == null)
+            return true;
+
+        if (DiskBackedArchive.Table.TryGetValue(arc, out var disk) && disk.Entries != null && arc.Entries.Count == 0)
+        {
+            var cEntries = disk.Entries;
+            if (fileList.Count != cEntries.Length)
+                return true;
+            var pool = arc.StringPool;
+            CompactPoolState.PoolTable.TryGetValue(pool, out var compact);
+            for (int i = 0; i < cEntries.Length; i++)
+            {
+                ref readonly var ce = ref cEntries[i];
+                string ep = compact != null ? compact.Resolve(pool, ce.PathOffset) : pool.Resolve(ce.PathOffset);
+                string en = compact != null ? compact.Resolve(pool, ce.NameOffset) : pool.Resolve(ce.NameOffset);
+                string key = NewNkpiOpt.CombinePath(ep, en);
+                if (!fileList.TryGetValue(key, out var pf))
+                    return true;
+                if (pf.IsUpdated || pf.IsNewFile)
+                    return true;
+                if (pf.NewPvfOriginalIndex != i || pf.NewPvfDataType != ce.DataType)
+                    return true;
+            }
+            return false;
+        }
+
+        if (fileList.Count != arc.Entries.Count)
+            return true;
+        for (int i = 0; i < arc.Entries.Count; i++)
+        {
+            var entry = arc.Entries[i];
+            string key = NewNkpiOpt.CombinePath(entry.Path, entry.Name);
+            if (!fileList.TryGetValue(key, out var pf))
+                return true;
+            if (pf.IsUpdated || pf.IsNewFile)
+                return true;
+            if (pf.NewPvfOriginalIndex != i || pf.NewPvfDataType != entry.DataType)
+                return true;
+        }
+        return false;
+    }
+
+    public static void PvfGroupPostSaveRefresh(PvfGroup grp, IProgress<double> progress)
+    {
+        var arc = grp.WxF2V56eDh;
+        if (arc == null) return;
+        var fileList = grp.FileList;
+
+        if (DiskBackedArchive.Table.TryGetValue(arc, out var disk) && disk.Entries != null && arc.Entries.Count == 0)
+        {
+            var cEntries = disk.Entries;
+            var pool = arc.StringPool;
+            CompactPoolState.PoolTable.TryGetValue(pool, out var compact);
+            for (int i = 0; i < cEntries.Length; i++)
+            {
+                ref readonly var ce = ref cEntries[i];
+                string ep = compact != null ? compact.Resolve(pool, ce.PathOffset) : pool.Resolve(ce.PathOffset);
+                string en = compact != null ? compact.Resolve(pool, ce.NameOffset) : pool.Resolve(ce.NameOffset);
+                string key = NewNkpiOpt.CombinePath(ep, en);
+                if (fileList.TryGetValue(key, out var pf))
+                {
+                    pf.NewPvfOriginalIndex = i;
+                    pf.NewPvfDataType = ce.DataType;
+                    if (ce.DataType == 1)
+                    {
+                        Cn100._archive = arc;
+                        pf.NewPvfRawData = null;
+                    }
+                    if ((i & 2047) == 0)
+                        progress?.Report(0.94 + (double)i * 0.05 / Math.Max(1, cEntries.Length));
+                }
+            }
+        }
+        else
+        {
+            for (int i = 0; i < arc.Entries.Count; i++)
+            {
+                var entry = arc.Entries[i];
+                string key = NewNkpiOpt.CombinePath(entry.Path, entry.Name);
+                if (fileList.TryGetValue(key, out var pf))
+                {
+                    pf.NewPvfOriginalIndex = i;
+                    pf.NewPvfDataType = entry.DataType;
+                    if (entry.DataType == 1)
+                    {
+                        if (Cn100._session == 1)
+                        {
+                            Cn100._archive = arc;
+                            pf.NewPvfRawData = null;
+                        }
+                        else
+                        {
+                            pf.NewPvfRawData = arc.GetFileRawData(entry);
+                        }
+                    }
+                    if ((i & 2047) == 0)
+                        progress?.Report(0.94 + (double)i * 0.05 / Math.Max(1, arc.Entries.Count));
+                }
+            }
+        }
+
+        if (progress != null)
+        {
+            progress.Report(0.99);
+            Cn100Opt.TrimChunkCacheUnlocked(arc);
+        }
     }
 
     private static string GetSkillLstSubPath(PvfGroup pvf, PvfFile pf, byte[] data, int dataLen)

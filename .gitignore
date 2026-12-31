@@ -4,10 +4,11 @@ obj/
 out/
 work/
 extracted/
-helper/
 publish/
 packages/
 artifacts/
+__pycache__/
+*.pyc
 
 # Large third-party assemblies (restore or extract from runtime bundle locally)
 pvfUtility-master/lib/

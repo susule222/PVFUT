@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using Cn100Outer;
@@ -57,16 +58,8 @@ public static class NewNkpiOpt
                     if (n <= 0) break;
                     total += n;
                 }
-                if (total == expectedLen)
-                {
-                    return outBuf;
-                }
-                // Actual length differed from expectedLen
                 if (total < expectedLen)
-                {
                     Array.Resize(ref outBuf, total);
-                    return outBuf;
-                }
                 return outBuf;
             }
 
@@ -82,8 +75,8 @@ public static class NewNkpiOpt
         if (offset + 8 > nameSpan.Length)
             return Array.Empty<byte>();
 
-        int rawLen = Unsafe.ReadUnaligned<int>(ref MemoryMarshalRef(nameSpan, offset));
-        int rawOrig = Unsafe.ReadUnaligned<int>(ref MemoryMarshalRef(nameSpan, offset + 4));
+        int rawLen = Unsafe.ReadUnaligned<int>(ref MemoryMarshal.GetReference(nameSpan.Slice(offset)));
+        int rawOrig = Unsafe.ReadUnaligned<int>(ref MemoryMarshal.GetReference(nameSpan.Slice(offset + 4)));
         int compLen = rawLen ^ unchecked((int)xorConst);
         if (compLen <= 0 || offset + 8 + compLen > nameSpan.Length)
             return Array.Empty<byte>();
@@ -105,10 +98,6 @@ public static class NewNkpiOpt
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ref byte MemoryMarshalRef(ReadOnlySpan<byte> span, int offset)
-        => ref System.Runtime.InteropServices.MemoryMarshal.GetReference(span.Slice(offset));
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int GetKeySeed(string key)
     {
         if (Cn100._session == 2)
@@ -123,18 +112,20 @@ public static class NewNkpiOpt
             pool.dAtmeu7jMX.Add(0);
             return;
         }
-        PopulateStringPool(pool, nameBytes, 0, nameBytes.Length);
+        PopulateStringPoolCompact(pool, null, 0, nameBytes.Length, nameBytes, hydrateRaw: true);
     }
 
-    public static void PopulateStringPool(NewNkpiStringPool pool, byte[] allBytes, int baseOffset, int nameLen)
+    public static void HydrateRawBuffersFromNameBytes(NewNkpiStringPool pool, byte[] allBytes, int baseOffset, int nameLen)
     {
         if (nameLen < 24)
         {
-            pool.dAtmeu7jMX.Add(0);
+            var al = pool.dAtmeu7jMX;
+            al.Clear();
+            al.Add(0);
+            pool.LkUmf0dXKL.Clear();
             return;
         }
 
-        // Compute section offsets (skip first 8 bytes header duplicate)
         int off1 = 8;
         int rawLen1 = Unsafe.ReadUnaligned<int>(ref allBytes[baseOffset + off1]);
         uint c1 = Cn100.MapConst(2859747118u);
@@ -144,29 +135,77 @@ public static class NewNkpiOpt
 
         byte[] ansiBuf = null;
         byte[] uniBuf = null;
-
-        // Decompress & decrypt ANSI and Unicode pools in parallel!
         Parallel.Invoke(
             () => ansiBuf = DecryptAndDecompressPoolSection(allBytes.AsSpan(baseOffset, nameLen), off1, "sTrA", c1),
             () => uniBuf = DecryptAndDecompressPoolSection(allBytes.AsSpan(baseOffset, nameLen), off2, "sTrW", c2)
         );
 
-        // Store raw byte buffers ONCE (never call .ToArray() again!)
         var ansiList = pool.dAtmeu7jMX;
         var uniList = pool.LkUmf0dXKL;
         ansiList.Clear();
         uniList.Clear();
-        ansiList.Capacity = Math.Max(ansiList.Capacity, ansiBuf.Length + 1024);
+        ansiList.Capacity = ansiBuf.Length + 64;
         ansiList.AddRange(ansiBuf);
         if (ansiList.Count == 0 || ansiList[ansiList.Count - 1] != 0)
             ansiList.Add(0);
 
-        uniList.Capacity = Math.Max(uniList.Capacity, uniBuf.Length + 1024);
+        uniList.Capacity = uniBuf.Length + 64;
         uniList.AddRange(uniBuf);
         if ((uniList.Count & 1) != 0)
             uniList.Add(0);
+    }
 
-        // Pass 1: Scan null terminators for ANSI and Unicode in parallel
+    private static void PopulateStringPoolCompact(
+        NewNkpiStringPool pool,
+        DiskBackedArchive disk,
+        int nameOff,
+        int nameLen,
+        byte[] nameBytes,
+        bool hydrateRaw)
+    {
+        if (nameLen < 24 || nameBytes == null)
+        {
+            pool.dAtmeu7jMX.Add(0);
+            return;
+        }
+
+        int off1 = 8;
+        int rawLen1 = Unsafe.ReadUnaligned<int>(ref nameBytes[off1]);
+        uint c1 = Cn100.MapConst(2859747118u);
+        int compLen1 = rawLen1 ^ unchecked((int)c1);
+        int off2 = off1 + 8 + compLen1;
+        uint c2 = Cn100.MapConst(2592272439u);
+
+        byte[] ansiBuf = null;
+        byte[] uniBuf = null;
+        Parallel.Invoke(
+            () => ansiBuf = DecryptAndDecompressPoolSection(nameBytes.AsSpan(0, nameLen), off1, "sTrA", c1),
+            () => uniBuf = DecryptAndDecompressPoolSection(nameBytes.AsSpan(0, nameLen), off2, "sTrW", c2)
+        );
+
+        if (hydrateRaw)
+        {
+            var ansiList = pool.dAtmeu7jMX;
+            var uniList = pool.LkUmf0dXKL;
+            ansiList.Clear();
+            uniList.Clear();
+            ansiList.Capacity = ansiBuf.Length + 64;
+            ansiList.AddRange(ansiBuf);
+            if (ansiList.Count == 0 || ansiList[ansiList.Count - 1] != 0)
+                ansiList.Add(0);
+            uniList.Capacity = uniBuf.Length + 64;
+            uniList.AddRange(uniBuf);
+            if ((uniList.Count & 1) != 0)
+                uniList.Add(0);
+        }
+        else
+        {
+            // Keep raw byte lists EMPTY until edit/save! Saves ~350 MB on 115CN!
+            pool.dAtmeu7jMX.Clear();
+            pool.LkUmf0dXKL.Clear();
+        }
+
+        // Scan null terminators for ANSI and Unicode in parallel
         TokenSpan[] ansiTokens = null;
         TokenSpan[] uniTokens = null;
         Parallel.Invoke(
@@ -177,10 +216,13 @@ public static class NewNkpiOpt
         int ansiCount = ansiTokens.Length;
         int uniCount = uniTokens.Length;
         int totalCount = ansiCount + uniCount;
-        string[] decoded = new string[totalCount];
 
-        // Pass 2: Decode strings in chunked parallel (fast ASCII path bypasses UTF-8 validator!)
+        // Decode directly into compact parallel arrays & immediately release raw byte buffers!
         Encoding fallbackEnc = GetNonUtf8AnsiEncoding();
+        string[] decoded = new string[totalCount];
+        int[] ansiMagics = new int[ansiCount];
+        int[] uniMagics = new int[uniCount];
+
         if (ansiCount > 0)
         {
             Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, ansiCount), range =>
@@ -188,10 +230,14 @@ public static class NewNkpiOpt
                 for (int i = range.Item1; i < range.Item2; i++)
                 {
                     var tok = ansiTokens[i];
-                    decoded[i] = DecodeAnsiFast(ansiBuf, tok.Start, tok.Len, fallbackEnc);
+                    ansiMagics[i] = tok.Magic;
+                    decoded[i] = DecodeAnsiFast(ansiBuf, tok.Start, tok.Len, fallbackEnc) ?? string.Empty;
                 }
             });
         }
+        ansiBuf = null;
+        ansiTokens = null;
+
         if (uniCount > 0)
         {
             Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, uniCount), range =>
@@ -199,84 +245,80 @@ public static class NewNkpiOpt
                 for (int i = range.Item1; i < range.Item2; i++)
                 {
                     var tok = uniTokens[i];
-                    decoded[ansiCount + i] = _unicode.GetString(uniBuf, tok.Start, tok.Len);
+                    uniMagics[i] = tok.Magic;
+                    decoded[ansiCount + i] = _unicode.GetString(uniBuf, tok.Start, tok.Len) ?? string.Empty;
                 }
             });
         }
+        uniBuf = null;
+        uniTokens = null;
 
-        // Pass 3: Pre-size all dictionaries/lists and run single dedup pass
+        // Deduplicate using transient CompactStringIndex (~60 MB instead of 400+ MB Dictionaries!)
         var oldStrings = pool.EPsmqu4RRt;
-        var textToOldId = pool.Ie3mggo9Kg;
-        var magicToText = pool.EMamdfNO5e;
-        var textToMagic = pool.jBxmXj4sJr;
-        var magicToOldId = pool.ECpmmZ8jAc;
-        var oldIdToMagic = pool.CDXmZ0QI82;
+        oldStrings.Clear();
+        oldStrings.Capacity = Math.Max(16, totalCount); // upper bound; TrimExcess() right after
 
-        oldStrings.EnsureCapacity(totalCount);
-        textToOldId.EnsureCapacity(totalCount);
-        magicToText.EnsureCapacity(totalCount);
-        textToMagic.EnsureCapacity(totalCount);
-        magicToOldId.EnsureCapacity(totalCount);
-        oldIdToMagic.EnsureCapacity(totalCount);
+        var tempIdx = new CompactStringIndex(oldStrings, totalCount);
+        int[] ansiOldIds = new int[ansiCount];
+        int[] uniOldIds = new int[uniCount];
+        var oldIdToMagicList = new List<int>(totalCount);
+        var tagToOldId = new Dictionary<string, int>(8192, StringComparer.Ordinal);
 
-        int[] oldIds = new int[totalCount];
-        bool[] isNewOldId = new bool[totalCount];
-
-        for (int i = 0; i < totalCount; i++)
+        for (int i = 0; i < ansiCount; i++)
         {
-            string s = decoded[i] ?? string.Empty;
-            decoded[i] = s;
-            if (textToOldId.TryGetValue(s, out int existingId))
+            string s = decoded[i];
+            decoded[i] = null; // allow GC earlier
+            int oldId = tempIdx.GetOrAdd(s, out bool isNew);
+            ansiOldIds[i] = oldId;
+            if (isNew)
             {
-                oldIds[i] = existingId;
+                oldIdToMagicList.Add(ansiMagics[i]);
+                if (s.Length >= 3 && s[0] == '[' && s[s.Length - 1] == ']')
+                    tagToOldId.TryAdd(s, oldId);
             }
-            else
+        }
+        for (int i = 0; i < uniCount; i++)
+        {
+            int di = ansiCount + i;
+            string s = decoded[di];
+            decoded[di] = null;
+            int oldId = tempIdx.GetOrAdd(s, out bool isNew);
+            uniOldIds[i] = oldId;
+            if (isNew)
             {
-                int newId = oldStrings.Count;
-                oldStrings.Add(s);
-                textToOldId.Add(s, newId);
-                oldIds[i] = newId;
-                isNewOldId[i] = true;
+                oldIdToMagicList.Add(uniMagics[i]);
+                if (s.Length >= 3 && s[0] == '[' && s[s.Length - 1] == ']')
+                    tagToOldId.TryAdd(s, oldId);
             }
         }
 
-        // Populate independent maps in parallel!
-        Parallel.Invoke(
-            () =>
-            {
-                for (int i = 0; i < ansiCount; i++)
-                    magicToText.TryAdd(ansiTokens[i].Magic, decoded[i]);
-                for (int i = 0; i < uniCount; i++)
-                    magicToText.TryAdd(uniTokens[i].Magic, decoded[ansiCount + i]);
-            },
-            () =>
-            {
-                for (int i = 0; i < ansiCount; i++)
-                    textToMagic.TryAdd(decoded[i], ansiTokens[i].Magic);
-                for (int i = 0; i < uniCount; i++)
-                    textToMagic.TryAdd(decoded[ansiCount + i], uniTokens[i].Magic);
-            },
-            () =>
-            {
-                for (int i = 0; i < ansiCount; i++)
-                {
-                    int magic = ansiTokens[i].Magic;
-                    int oldId = oldIds[i];
-                    if (isNewOldId[i])
-                        oldIdToMagic.Add(oldId, magic);
-                    magicToOldId.TryAdd(magic, oldId);
-                }
-                for (int i = 0; i < uniCount; i++)
-                {
-                    int idx = ansiCount + i;
-                    int magic = uniTokens[i].Magic;
-                    int oldId = oldIds[idx];
-                    if (isNewOldId[idx])
-                        oldIdToMagic.Add(oldId, magic);
-                    magicToOldId.TryAdd(magic, oldId);
-                }
-            }
-        );
+        // Release temporary structures immediately
+        decoded = null;
+        tempIdx = null;
+        oldStrings.TrimExcess();
+
+        // ansiMagics and uniMagics are already strictly ascending (scanned sequentially from 0)
+        int[] oldIdToMagic = oldIdToMagicList.ToArray();
+        oldIdToMagicList = null;
+
+        // Keep original 5 Dictionaries on NewNkpiStringPool completely EMPTY!
+        var state = new CompactPoolState(
+            oldStrings,
+            oldIdToMagic,
+            ansiMagics,
+            ansiOldIds,
+            uniMagics,
+            uniOldIds,
+            tagToOldId,
+            disk,
+            nameOff,
+            nameLen)
+        {
+            RawHydrated = hydrateRaw
+        };
+
+        CompactPoolState.PoolTable.AddOrUpdate(pool, state);
+        CompactPoolState.StringsTable.AddOrUpdate(oldStrings, state);
     }
 
     private static TokenSpan[] ScanAnsiTokens(byte[] buf)
@@ -326,7 +368,6 @@ public static class NewNkpiOpt
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static string DecodeAnsiFast(byte[] bytes, int start, int len, Encoding fallbackEnc)
     {
-        // Fast check: if pure ASCII (all bytes < 0x80), skip UTF-8 validation completely
         int end = start + len;
         bool isAscii = true;
         for (int i = start; i < end; i++)
@@ -368,13 +409,24 @@ public static class NewNkpiOpt
 
     public static NewNkpiArchive Open(string filePath)
     {
-        byte[] allBytes = Cn100Opt.ReadInnerOrPlain(filePath);
-        if (allBytes.Length < 48)
+        long fileLength = new FileInfo(filePath).Length;
+        if (fileLength < 48)
             throw new InvalidDataException("新版 PVF 文件头长度不足");
+
+        // Resolve keys WITHOUT reading the whole 800MB+ PVF file into memory!
+        byte[][] keys = Cn100.ResolveKeysFor(filePath);
+        bool wrapped = keys != null;
+        Cn100._wrapped = wrapped;
+        Cn100._keys = wrapped ? keys : null;
+
+        var disk = new DiskBackedArchive(filePath, fileLength, wrapped, keys);
+
+        byte[] rawHdr = disk.ReadRange(0, 48);
+        Cn100.DetectSession(rawHdr);
 
         string headKey = Cn100.KeyFor("HeaD", 1);
         byte[] hdrBuf = new byte[48];
-        Buffer.BlockCopy(allBytes, 0, hdrBuf, 0, 48);
+        Buffer.BlockCopy(rawHdr, 0, hdrBuf, 0, 48);
         NewNkpiDecryptor.ApplyHeaderGuard(hdrBuf);
         CryptoAndHashOpt.LcgXorSpan(headKey, hdrBuf, 2531011);
         NewNkpiHeader header = ParseHeader(hdrBuf);
@@ -385,14 +437,17 @@ public static class NewNkpiOpt
         }
         else
         {
-            Buffer.BlockCopy(allBytes, 0, hdrBuf, 0, 48);
+            Buffer.BlockCopy(rawHdr, 0, hdrBuf, 0, 48);
             CryptoAndHashOpt.LcgXorSpan(headKey, hdrBuf, 2531011);
             header = ParseHeader(hdrBuf);
             NewNkpiArchive.HeaderUseGuard0 = true;
         }
 
         if (header.Signature != 1768975214u)
+        {
+            disk.Dispose();
             throw new InvalidDataException("不是新版 nkpi PVF 文件");
+        }
 
         int entriesOff = 48;
         int entriesLen = header.FileCount * 24;
@@ -402,129 +457,60 @@ public static class NewNkpiOpt
         int groupLen = header.GroupCount * 8;
         int bodyOff = groupOff + groupLen;
 
-        if (bodyOff > allBytes.Length)
+        if (bodyOff > fileLength)
+        {
+            disk.Dispose();
             throw new InvalidDataException("新版 PVF 索引区长度异常");
+        }
 
-        // Construct empty pool and populate directly from allBytes[nameOff..nameOff+NameTableSize] (ZERO copy!)
+        disk.HashOff = hashOff;
+        disk.HashLen = header.HashTableSize;
+        disk.NameOff = nameOff;
+        disk.NameLen = header.NameTableSize;
+        disk.BodyOff = bodyOff;
+        disk.BodyLen = header.BodySize;
+
+        // Read Entries directly into packed 24-byte struct array (~152 MB vs ~1,100 MB objects!)
+        var compactEntries = new CompactEntry[header.FileCount];
+        disk.ReadLogical(entriesOff, MemoryMarshal.AsBytes(compactEntries.AsSpan()));
+        disk.Entries = compactEntries;
+
+        // Read ONLY NameTable and GroupTable from disk (skip HashTable & Body entirely!)
         var pool = new NewNkpiStringPool(null);
-        PopulateStringPool(pool, allBytes, nameOff, header.NameTableSize);
+        byte[] nameBytes = disk.ReadRange(nameOff, header.NameTableSize);
+        PopulateStringPoolCompact(pool, disk, nameOff, header.NameTableSize, nameBytes, hydrateRaw: false);
+        nameBytes = null;
 
         var arc = new NewNkpiArchive(
-            allBytes, header, pool,
+            Array.Empty<byte>(), header, pool,
             hashOff, header.HashTableSize,
             nameOff, header.NameTableSize,
             bodyOff, header.BodySize);
 
-        var entries = arc.Entries;
-        var hashes = arc.HhWXkRPmg7;
-        var groups = arc.SVlX2lOZRR;
-        entries.EnsureCapacity(header.FileCount);
-        groups.EnsureCapacity(header.GroupCount);
-
-        // Parse Entries, HashTable, and GroupTable in parallel!
-        NewNkpiFileEntry[] entryArr = new NewNkpiFileEntry[header.FileCount];
-        bool hasMissingMagic = false;
-        Parallel.Invoke(
-            () =>
+        if (groupLen > 0)
+        {
+            var groups = arc.SVlX2lOZRR;
+            groups.EnsureCapacity(header.GroupCount);
+            byte[] grpBuf = ArrayPool<byte>.Shared.Rent(groupLen);
+            try
             {
-                var magicMap = pool.EMamdfNO5e;
-                Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, header.FileCount), range =>
+                disk.ReadLogical(groupOff, grpBuf.AsSpan(0, groupLen));
+                CryptoAndHashOpt.LcgXorSpan(Cn100.KeyFor("GRPI", 3), grpBuf.AsSpan(0, groupLen), 2531011);
+                for (int i = 0; i < header.GroupCount; i++)
                 {
-                    bool localMissing = false;
-                    for (int i = range.Item1; i < range.Item2; i++)
-                    {
-                        int off = entriesOff + i * 24;
-                        int nameMagic = Unsafe.ReadUnaligned<int>(ref allBytes[off]);
-                        int pathMagic = Unsafe.ReadUnaligned<int>(ref allBytes[off + 4]);
-                        if (!magicMap.TryGetValue(nameMagic, out string nm))
-                        {
-                            localMissing = true;
-                            nm = string.Empty;
-                        }
-                        if (!magicMap.TryGetValue(pathMagic, out string pm))
-                        {
-                            localMissing = true;
-                            pm = string.Empty;
-                        }
-                        entryArr[i] = new NewNkpiFileEntry
-                        {
-                            NameOffset = nameMagic,
-                            PathOffset = pathMagic,
-                            ChunkIndex = Unsafe.ReadUnaligned<int>(ref allBytes[off + 8]),
-                            DataOffset = Unsafe.ReadUnaligned<int>(ref allBytes[off + 12]),
-                            DataSize = Unsafe.ReadUnaligned<int>(ref allBytes[off + 16]),
-                            DataType = Unsafe.ReadUnaligned<int>(ref allBytes[off + 20]),
-                            OriginalIndex = i,
-                            Name = nm,
-                            Path = pm,
-                        };
-                    }
-                    if (localMissing)
-                        System.Threading.Volatile.Write(ref hasMissingMagic, true);
-                });
-            },
-            () =>
-            {
-                if (header.HashTableSize < 8) return;
-                byte[] tmp = ArrayPool<byte>.Shared.Rent(header.HashTableSize);
-                try
-                {
-                    Buffer.BlockCopy(allBytes, hashOff, tmp, 0, header.HashTableSize);
-                    CryptoAndHashOpt.LcgXorSpan(Cn100.KeyFor("HASH", 2), tmp.AsSpan(0, header.HashTableSize), 2531011);
-                    int fc = Unsafe.ReadUnaligned<int>(ref tmp[0]);
-                    int cntOff = 4 + fc * 8;
-                    if (fc < 0 || cntOff + 4 > header.HashTableSize) return;
-                    int hcnt = Unsafe.ReadUnaligned<int>(ref tmp[cntOff]);
-                    int dataOff = cntOff + 4;
-                    if (hcnt < 0 || dataOff + hcnt * 4 > header.HashTableSize) return;
-                    hashes.EnsureCapacity(hcnt);
-                    for (int i = 0; i < hcnt; i++)
-                    {
-                        int v = Unsafe.ReadUnaligned<int>(ref tmp[dataOff + i * 4]);
-                        if (v >= 0) hashes.Add(v);
-                    }
-                }
-                finally
-                {
-                    ArrayPool<byte>.Shared.Return(tmp);
-                }
-            },
-            () =>
-            {
-                if (groupLen <= 0) return;
-                byte[] tmp = ArrayPool<byte>.Shared.Rent(groupLen);
-                try
-                {
-                    Buffer.BlockCopy(allBytes, groupOff, tmp, 0, groupLen);
-                    CryptoAndHashOpt.LcgXorSpan(Cn100.KeyFor("GRPI", 3), tmp.AsSpan(0, groupLen), 2531011);
-                    for (int i = 0; i < header.GroupCount; i++)
-                    {
-                        int o = i * 8;
-                        groups.Add(new NewNkpiGroupEntry(
-                            Unsafe.ReadUnaligned<int>(ref tmp[o]),
-                            Unsafe.ReadUnaligned<int>(ref tmp[o + 4])));
-                    }
-                }
-                finally
-                {
-                    ArrayPool<byte>.Shared.Return(tmp);
+                    int o = i * 8;
+                    groups.Add(new NewNkpiGroupEntry(
+                        Unsafe.ReadUnaligned<int>(ref grpBuf[o]),
+                        Unsafe.ReadUnaligned<int>(ref grpBuf[o + 4])));
                 }
             }
-        );
-
-        if (hasMissingMagic)
-        {
-            for (int i = 0; i < entryArr.Length; i++)
+            finally
             {
-                var e = entryArr[i];
-                if (!pool.EMamdfNO5e.ContainsKey(e.NameOffset))
-                    e.Name = pool.Resolve(e.NameOffset);
-                if (!pool.EMamdfNO5e.ContainsKey(e.PathOffset))
-                    e.Path = pool.Resolve(e.PathOffset);
+                ArrayPool<byte>.Shared.Return(grpBuf);
             }
         }
 
-        entries.AddRange(entryArr);
+        DiskBackedArchive.Table.AddOrUpdate(arc, disk);
         Cn100._archive = arc;
         Cn100Opt.BindPoolState(pool);
         return arc;
@@ -566,7 +552,14 @@ public static class NewNkpiOpt
         byte[] decomp;
         try
         {
-            Buffer.BlockCopy(arc.LMNdsbw0b1, arc.XiMdzlHixv + start, tmp, 0, compLen);
+            if (DiskBackedArchive.Table.TryGetValue(arc, out var disk))
+            {
+                disk.ReadLogical((long)arc.XiMdzlHixv + start, tmp.AsSpan(0, compLen));
+            }
+            else
+            {
+                Buffer.BlockCopy(arc.LMNdsbw0b1, arc.XiMdzlHixv + start, tmp, 0, compLen);
+            }
             CryptoAndHashOpt.LcgXorSpan(Cn100.KeyFor("BodY", 4), tmp.AsSpan(0, compLen), 2531011);
             decomp = ZlibDecompressSpan(tmp.AsSpan(0, compLen), grp.OriginalSize);
         }
@@ -578,6 +571,349 @@ public static class NewNkpiOpt
         arc.Ni6XahVXdm[chunkIndex] = decomp;
         Cn100Opt.TrackChunkAdded(arc, chunkIndex, decomp.Length);
         return decomp;
+    }
+
+    public static byte[] GetFileRawData(NewNkpiArchive arc, int chunkIndex, int dataOffset, int dataSize)
+    {
+        if (dataSize <= 0)
+            return Array.Empty<byte>();
+        byte[] chunk;
+        lock (arc)
+        {
+            chunk = GetChunkUnlocked(arc, chunkIndex);
+        }
+        if (dataOffset < 0 || dataOffset + dataSize > chunk.Length)
+            return Array.Empty<byte>();
+        byte[] dst = new byte[dataSize];
+        Buffer.BlockCopy(chunk, dataOffset, dst, 0, dataSize);
+        return dst;
+    }
+
+    public static byte[] GetRawChunkSlice(NewNkpiArchive arc, int chunkIndex)
+    {
+        var groups = arc.SVlX2lOZRR;
+        if ((uint)chunkIndex >= (uint)groups.Count)
+            return Array.Empty<byte>();
+        int start = chunkIndex > 0 ? groups[chunkIndex - 1].CompressedSize : 0;
+        int compLen = groups[chunkIndex].CompressedSize - start;
+        if (compLen <= 0 || start + compLen > arc.Sj9XbASV0g)
+            return Array.Empty<byte>();
+
+        if (DiskBackedArchive.Table.TryGetValue(arc, out var disk))
+            return disk.ReadRange((long)arc.XiMdzlHixv + start, compLen);
+
+        byte[] dst = new byte[compLen];
+        Buffer.BlockCopy(arc.LMNdsbw0b1, arc.XiMdzlHixv + start, dst, 0, compLen);
+        return dst;
+    }
+
+    public static void HydrateEntriesAndHashesIfNeeded(NewNkpiArchive arc, bool needHashes)
+    {
+        if (!DiskBackedArchive.Table.TryGetValue(arc, out var disk))
+            return;
+
+        var entries = arc.Entries;
+        if (entries.Count == 0 && disk.Entries != null && disk.Entries.Length > 0)
+        {
+            var cEntries = disk.Entries;
+            var pool = arc.StringPool;
+            entries.EnsureCapacity(cEntries.Length);
+            for (int i = 0; i < cEntries.Length; i++)
+            {
+                ref readonly var ce = ref cEntries[i];
+                entries.Add(new NewNkpiFileEntry
+                {
+                    NameOffset = ce.NameOffset,
+                    PathOffset = ce.PathOffset,
+                    ChunkIndex = ce.ChunkIndex,
+                    DataOffset = ce.DataOffset,
+                    DataSize = ce.DataSize,
+                    DataType = ce.DataType,
+                    OriginalIndex = i,
+                    Name = pool.Resolve(ce.NameOffset),
+                    Path = pool.Resolve(ce.PathOffset)
+                });
+            }
+        }
+
+        if (needHashes && arc.HhWXkRPmg7.Count == 0 && disk.HashLen >= 8)
+        {
+            byte[] tmp = disk.ReadRange(disk.HashOff, disk.HashLen);
+            CryptoAndHashOpt.LcgXorSpan(Cn100.KeyFor("HASH", 2), tmp.AsSpan(), 2531011);
+            int fc = Unsafe.ReadUnaligned<int>(ref tmp[0]);
+            int cntOff = 4 + fc * 8;
+            if (fc >= 0 && cntOff + 4 <= tmp.Length)
+            {
+                int hcnt = Unsafe.ReadUnaligned<int>(ref tmp[cntOff]);
+                int dataOff = cntOff + 4;
+                if (hcnt >= 0 && dataOff + hcnt * 4 <= tmp.Length)
+                {
+                    var hashes = arc.HhWXkRPmg7;
+                    hashes.EnsureCapacity(hcnt);
+                    for (int i = 0; i < hcnt; i++)
+                    {
+                        int v = Unsafe.ReadUnaligned<int>(ref tmp[dataOff + i * 4]);
+                        if (v >= 0) hashes.Add(v);
+                    }
+                }
+            }
+        }
+    }
+
+    public static void SaveOriginal(NewNkpiArchive arc, string outputPath, IProgress<double> progress)
+    {
+        if (DiskBackedArchive.Table.TryGetValue(arc, out var disk))
+        {
+            disk.StreamUnwrappedTo(outputPath, progress);
+            return;
+        }
+
+        // Fallback if in-memory LMNdsbw0b1 exists
+        string dir = Path.GetDirectoryName(outputPath);
+        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            Directory.CreateDirectory(dir);
+        progress?.Report(0.01);
+        byte[] all = arc.LMNdsbw0b1;
+        using var fs = File.Create(outputPath);
+        for (int i = 0; i < all.Length; i += 1048576)
+        {
+            int n = Math.Min(1048576, all.Length - i);
+            fs.Write(all, i, n);
+            progress?.Report(0.05 + (double)(i + n) * 0.9 / Math.Max(1, all.Length));
+        }
+        progress?.Report(1.0);
+    }
+
+    public static void SaveWithTemplate(
+        NewNkpiArchive arc,
+        string outputPath,
+        IEnumerable<NewNkpiBuildFile> files,
+        NewNkpiStringPool stringPool,
+        byte[] guid,
+        IProgress<double> progress)
+    {
+        DiskBackedArchive.Table.TryGetValue(arc, out var disk);
+        if (disk != null)
+            HydrateEntriesAndHashesIfNeeded(arc, needHashes: false);
+
+        progress?.Report(0.01);
+        List<NewNkpiBuildFile> list = NewNkpiArchive.aLNdIogdW4(files);
+        List<NewNkpiFileEntry> modifiedEntries = new List<NewNkpiFileEntry>(list.Count);
+        List<(NewNkpiBuildFile, NewNkpiFileEntry)> newFiles = new List<(NewNkpiBuildFile, NewNkpiFileEntry)>();
+        Dictionary<int, byte[]> updatedMap = new Dictionary<int, byte[]>();
+        bool structuralChange = list.Count != arc.Entries.Count;
+
+        foreach (NewNkpiBuildFile bf in list)
+        {
+            string normPath = NormalizePath(bf.FullPath);
+            (string dir, string fname) = NewNkpiArchive.FVgdKoVmah(normPath);
+            if (bf.OriginalIndex >= 0 && bf.OriginalIndex < arc.Entries.Count)
+            {
+                NewNkpiFileEntry orig = arc.Entries[bf.OriginalIndex];
+                string origFull = CombinePath(orig.Path, orig.Name);
+                bool renamed = !normPath.Equals(origFull, StringComparison.OrdinalIgnoreCase);
+                bool typeChanged = bf.DataType != orig.DataType;
+                structuralChange |= renamed | typeChanged;
+                var entry = new NewNkpiFileEntry
+                {
+                    Name = fname,
+                    Path = dir,
+                    NameOffset = renamed ? stringPool.GetOrAddMagic(fname) : orig.NameOffset,
+                    PathOffset = renamed ? NewNkpiArchive.iOud0Ev9tO(dir, stringPool) : orig.PathOffset,
+                    ChunkIndex = orig.ChunkIndex,
+                    DataOffset = orig.DataOffset,
+                    DataSize = orig.DataSize,
+                    DataType = bf.DataType,
+                    OriginalIndex = bf.OriginalIndex
+                };
+                if (bf.IsUpdated && arc.jkZduRJJsM(orig, bf.RawData))
+                    updatedMap[bf.OriginalIndex] = bf.RawData ?? Array.Empty<byte>();
+                modifiedEntries.Add(entry);
+            }
+            else
+            {
+                structuralChange = true;
+                var entry = new NewNkpiFileEntry
+                {
+                    Name = fname,
+                    Path = dir,
+                    NameOffset = stringPool.GetOrAddMagic(fname),
+                    PathOffset = NewNkpiArchive.iOud0Ev9tO(dir, stringPool),
+                    ChunkIndex = -1,
+                    DataOffset = 0,
+                    DataSize = bf.RawData?.Length ?? 0,
+                    DataType = bf.DataType,
+                    OriginalIndex = -1
+                };
+                modifiedEntries.Add(entry);
+                newFiles.Add((bf, entry));
+            }
+        }
+
+        if (!structuralChange && updatedMap.Count == 0 && !stringPool.IsModified)
+        {
+            SaveOriginal(arc, outputPath, progress);
+            return;
+        }
+
+        List<byte[]> newChunkBytesList = arc.Esadvx6dI7(newFiles, arc.SVlX2lOZRR.Count, progress);
+
+        byte[] hashBytes;
+        if (structuralChange)
+        {
+            if (disk != null) HydrateEntriesAndHashesIfNeeded(arc, needHashes: true);
+            hashBytes = NewNkpiArchive.Mk2dY5fJXG(modifiedEntries, stringPool, arc.HhWXkRPmg7);
+            NewNkpiDecryptor.Decrypt(Cn100.KeyFor("HASH", 2), hashBytes);
+        }
+        else if (disk != null)
+        {
+            hashBytes = disk.ReadRange(disk.HashOff, disk.HashLen);
+        }
+        else
+        {
+            hashBytes = new byte[arc.aqbd6v2wDe];
+            Buffer.BlockCopy(arc.LMNdsbw0b1, arc.nEIdMdFIMK, hashBytes, 0, arc.aqbd6v2wDe);
+        }
+
+        byte[] nameBytes;
+        if (stringPool.IsModified)
+        {
+            nameBytes = stringPool.ToNameBytes();
+        }
+        else if (disk != null)
+        {
+            nameBytes = disk.ReadRange(disk.NameOff, disk.NameLen);
+        }
+        else
+        {
+            nameBytes = new byte[arc.RdddtkQoAI];
+            Buffer.BlockCopy(arc.LMNdsbw0b1, arc.PJLdhj8gHg, nameBytes, 0, arc.RdddtkQoAI);
+        }
+
+        bool inPlace = disk != null && DiskBackedArchive.PathsEqual(outputPath, disk.SourcePath);
+        string writePath = inPlace ? outputPath + ".tmp_save" : outputPath;
+
+        var compatAsm = Array.Find(AppDomain.CurrentDomain.GetAssemblies(), a => string.Equals(a.GetName().Name, "PvfUtility.FullFix.Compat", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("PvfUtility.FullFix.Compat assembly not loaded");
+        var rfType = compatAsm.GetType("PvfUtility.FullFix.RuntimeFixes", throwOnError: true);
+        var streamWrite = rfType.GetMethod("StreamWriteNkpiBodyAndHeader", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public)
+            ?? throw new MissingMethodException("RuntimeFixes.StreamWriteNkpiBodyAndHeader");
+        streamWrite.Invoke(null, new object[]
+        {
+            writePath,
+            hashBytes,
+            nameBytes,
+            arc,
+            modifiedEntries,
+            updatedMap,
+            newChunkBytesList,
+            guid,
+            arc.Header.Padding,
+            NewNkpiArchive.HeaderUseGuard0,
+            Cn100.KeyFor("HeaD", 1),
+            Cn100.KeyFor("GRPI", 3),
+            Cn100.KeyFor("BodY", 4),
+            progress
+        });
+
+        if (inPlace)
+        {
+            disk.CloseHandle();
+            File.Move(writePath, outputPath, overwrite: true);
+        }
+    }
+
+    // --- NewNkpiStringPool Hooks ---
+    public static string PoolResolve(NewNkpiStringPool pool, int magicOffset)
+    {
+        if (CompactPoolState.PoolTable.TryGetValue(pool, out var st))
+            return st.Resolve(pool, magicOffset);
+
+        if (pool.EMamdfNO5e.TryGetValue(magicOffset, out string val))
+            return val;
+        val = pool.YUSmbLNv35(magicOffset);
+        pool.PI7XtVe1Pi(magicOffset, val);
+        return val;
+    }
+
+    public static int PoolGetOldIdByMagic(NewNkpiStringPool pool, int magicOffset)
+    {
+        if (CompactPoolState.PoolTable.TryGetValue(pool, out var st))
+            return st.GetOldIdByMagic(pool, magicOffset);
+
+        if (pool.ECpmmZ8jAc.TryGetValue(magicOffset, out int val))
+            return val;
+        return pool.rWiXztDKC4(pool.Resolve(magicOffset), magicOffset);
+    }
+
+    public static int PoolGetMagicByOldId(NewNkpiStringPool pool, int oldId, Func<int, string> resolveOldString)
+    {
+        if (CompactPoolState.PoolTable.TryGetValue(pool, out var st))
+            return st.GetMagicByOldId(pool, oldId, resolveOldString);
+
+        if (pool.CDXmZ0QI82.TryGetValue(oldId, out int val))
+            return val;
+        string text = resolveOldString(oldId);
+        return pool.GetOrAddMagic(text);
+    }
+
+    public static int PoolGetOrAddMagic(NewNkpiStringPool pool, string text)
+    {
+        if (CompactPoolState.PoolTable.TryGetValue(pool, out var st))
+            return st.GetOrAddMagic(pool, text);
+
+        text ??= string.Empty;
+        if (pool.jBxmXj4sJr.TryGetValue(text, out int val))
+            return val;
+        if (NewNkpiStringPool.IxDmaVFLHF(text))
+        {
+            int count = pool.dAtmeu7jMX.Count;
+            pool.dAtmeu7jMX.AddRange(Encoding.UTF8.GetBytes(text));
+            pool.dAtmeu7jMX.Add(0);
+            pool.IsModified = true;
+            val = count << 1;
+            pool.PI7XtVe1Pi(val, text);
+            return val;
+        }
+        int num = pool.LkUmf0dXKL.Count / 2;
+        pool.LkUmf0dXKL.AddRange(Encoding.Unicode.GetBytes(text));
+        pool.LkUmf0dXKL.Add(0);
+        pool.LkUmf0dXKL.Add(0);
+        pool.IsModified = true;
+        val = (num << 1) | 1;
+        pool.PI7XtVe1Pi(val, text);
+        return val;
+    }
+
+    public static byte[] PoolToNameBytes(NewNkpiStringPool pool)
+    {
+        if (CompactPoolState.PoolTable.TryGetValue(pool, out var st))
+            st.EnsureRawHydrated(pool);
+
+        byte[] ansi = pool.dAtmeu7jMX.ToArray();
+        byte[] uni = pool.LkUmf0dXKL.ToArray();
+        byte[] compAnsi = NewNkpiDecryptor.ZlibCompress(ansi);
+        CryptoAndHashOpt.StreamXorSeedSpan(compAnsi, GetKeySeed(Cn100.KeyFor("sTrA", 5)), 2531017);
+        byte[] compUni = NewNkpiDecryptor.ZlibCompress(uni);
+        CryptoAndHashOpt.StreamXorSeedSpan(compUni, GetKeySeed(Cn100.KeyFor("sTrW", 6)), 2531017);
+
+        uint c1 = Cn100.MapConst(2859747118u);
+        uint c2 = Cn100.MapConst(2592272439u);
+        using var ms = new MemoryStream(24 + compAnsi.Length + compUni.Length);
+        WritePoolSectionHdr(ms, compAnsi.Length, ansi.Length, c1);
+        WritePoolSectionHdr(ms, compAnsi.Length, ansi.Length, c1);
+        ms.Write(compAnsi, 0, compAnsi.Length);
+        WritePoolSectionHdr(ms, compUni.Length, uni.Length, c2);
+        ms.Write(compUni, 0, compUni.Length);
+        return ms.ToArray();
+    }
+
+    private static void WritePoolSectionHdr(Stream s, int compLen, int origLen, uint xorConst)
+    {
+        Span<byte> buf = stackalloc byte[8];
+        Unsafe.WriteUnaligned(ref buf[0], compLen ^ unchecked((int)xorConst));
+        Unsafe.WriteUnaligned(ref buf[4], origLen ^ compLen);
+        s.Write(buf);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -634,15 +970,14 @@ public static class NewNkpiOpt
         if (string.IsNullOrEmpty(name))
             return NormalizePath(path);
 
-        // Fast path: both already normalized lowercase without leading/trailing slashes
-        if (!NeedsCombineNorm(path, isDir: true) && !NeedsCombineNorm(name, isDir: false))
+        if (!NeedsCombineNorm(path) && !NeedsCombineNorm(name))
             return string.Concat(path, "/", name);
 
         return NormalizePath(string.Concat(path, "/", name));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool NeedsCombineNorm(string s, bool isDir)
+    private static bool NeedsCombineNorm(string s)
     {
         int len = s.Length;
         char first = s[0];
