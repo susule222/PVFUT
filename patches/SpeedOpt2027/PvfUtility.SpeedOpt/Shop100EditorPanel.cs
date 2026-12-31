@@ -150,19 +150,24 @@ public sealed class Shop100EditorPanel : DockPanel
     private int _paletteDragCode = -1;
 
     // Center pane: In-Game Shop View
-    private readonly TextBlock _titleNpc = new() { FontSize = 15, FontWeight = FontWeights.Bold, Foreground = TextGoldTitle, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _titleNpc = new() { FontSize = 14, FontWeight = FontWeights.Bold, Foreground = TextGoldTitle, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly Border _formatBadge = new() { CornerRadius = new CornerRadius(3), Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _formatBadgeText = new() { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White };
     private readonly TextBlock _titleSub = new() { FontSize = 11.5, Foreground = TextMuted, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) };
     private readonly Button _btnApply;
-    private readonly ComboBox _moveTargetCombo = new() { MinWidth = 140, MaxWidth = 220, DisplayMemberPath = "Title", VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 4, 0) };
+    private readonly ComboBox _moveTargetCombo = new() { MinWidth = 120, MaxWidth = 190, Height = 24, FontSize = 11.5, DisplayMemberPath = "Title", VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 4, 0) };
     private readonly WrapPanel _tabStrip = new() { Margin = new Thickness(8, 6, 8, 2) };
     private readonly WrapPanel _catStrip = new() { Margin = new Thickness(8, 2, 8, 6), Visibility = Visibility.Collapsed };
     private readonly UniformGrid _cardGrid = new() { Columns = 2, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8, 4, 8, 4) };
+    private readonly TextBlock _emptyListHint = new() { Text = "当前分页暂无商品，可从左侧「物品库」拖入或点击「+ 空位」新增。", Foreground = TextDim, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(12, 24, 12, 16), Visibility = Visibility.Collapsed };
     private readonly Border _bottomDropZone;
     private readonly ScrollViewer _gridScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private int _gridColumns = 2;
     private Button _btnCol2, _btnCol3, _btnCol1;
+    private Button _btnToggleLeft, _btnToggleRight;
+    private ColumnDefinition _colLeft, _colSp1, _colSp2, _colRight;
+    private bool _leftCollapsed, _rightCollapsed;
+    private double _savedLeftWidth = 235, _savedRightWidth = 285;
     private Point _cardDragStart;
     private ShopItem _cardDragItem;
 
@@ -237,11 +242,15 @@ public sealed class Shop100EditorPanel : DockPanel
         Children.Add(statusBorder);
 
         var mainGrid = new Grid();
-        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(270), MinWidth = 220 });
-        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5) });
-        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.55, GridUnitType.Star), MinWidth = 420 });
-        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5) });
-        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(310), MinWidth = 260 });
+        _colLeft = new ColumnDefinition { Width = new GridLength(235), MinWidth = 170 };
+        _colSp1 = new ColumnDefinition { Width = new GridLength(5) };
+        _colSp2 = new ColumnDefinition { Width = new GridLength(5) };
+        _colRight = new ColumnDefinition { Width = new GridLength(285), MinWidth = 235 };
+        mainGrid.ColumnDefinitions.Add(_colLeft);
+        mainGrid.ColumnDefinitions.Add(_colSp1);
+        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 420 });
+        mainGrid.ColumnDefinitions.Add(_colSp2);
+        mainGrid.ColumnDefinitions.Add(_colRight);
         Children.Add(mainGrid);
 
         // --- LEFT PANE: Tabs (商店列表 | 物品库) ---
@@ -322,7 +331,7 @@ public sealed class Shop100EditorPanel : DockPanel
         var shopDock = new DockPanel();
         shopFrame.Child = shopDock;
 
-        // Top Gold Header Bar
+        // Top Gold Header Bar (2-col Grid prevents overlap with action buttons)
         var headerBorder = new Border
         {
             Background = BgHeader,
@@ -331,30 +340,42 @@ public sealed class Shop100EditorPanel : DockPanel
             Padding = new Thickness(10, 7, 10, 7)
         };
         DockPanel.SetDock(headerBorder, Dock.Top);
-        var headerDock = new DockPanel();
+        var headerGrid = new Grid();
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var headerRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(headerRight, Dock.Right);
-        _btnApply = MakeDarkButton("应用修改", Apply);
-        _btnApply.Margin = new Thickness(0, 0, 6, 0);
-        headerRight.Children.Add(_btnApply);
-        var btnReload = MakeDarkButton("重新载入", Reload);
-        headerRight.Children.Add(btnReload);
-        headerDock.Children.Add(headerRight);
-
-        var headerLeft = new StackPanel();
-        var titleLine = new StackPanel { Orientation = Orientation.Horizontal };
+        var headerLeft = new StackPanel { Margin = new Thickness(0, 0, 12, 0), ClipToBounds = true };
+        var titleLine = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+        titleLine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        titleLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _titleNpc.Text = "NPC 商店设计器 (100+)";
+        Grid.SetColumn(_titleNpc, 0);
         titleLine.Children.Add(_titleNpc);
         _formatBadge.Background = BgBadge115;
         _formatBadge.Child = _formatBadgeText;
         _formatBadge.Visibility = Visibility.Collapsed;
+        Grid.SetColumn(_formatBadge, 1);
         titleLine.Children.Add(_formatBadge);
         headerLeft.Children.Add(titleLine);
         _titleSub.Text = "请从左侧「商店列表」选择 .shp 文件，或在「物品库」中拖拽添加商品。";
         headerLeft.Children.Add(_titleSub);
-        headerDock.Children.Add(headerLeft);
-        headerBorder.Child = headerDock;
+        Grid.SetColumn(headerLeft, 0);
+        headerGrid.Children.Add(headerLeft);
+
+        var headerRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        _btnApply = MakeDarkButton("应用修改", Apply);
+        _btnApply.MinWidth = 72;
+        _btnApply.Padding = new Thickness(10, 4, 10, 4);
+        _btnApply.Margin = new Thickness(0, 0, 6, 0);
+        headerRight.Children.Add(_btnApply);
+        var btnReload = MakeDarkButton("重新载入", Reload);
+        btnReload.MinWidth = 72;
+        btnReload.Padding = new Thickness(10, 4, 10, 4);
+        headerRight.Children.Add(btnReload);
+        Grid.SetColumn(headerRight, 1);
+        headerGrid.Children.Add(headerRight);
+
+        headerBorder.Child = headerGrid;
         shopDock.Children.Add(headerBorder);
 
         // Arrangement Toolbar
@@ -367,6 +388,11 @@ public sealed class Shop100EditorPanel : DockPanel
         };
         DockPanel.SetDock(arrangeBorder, Dock.Top);
         var arrangeBar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        _btnToggleLeft = MakeDarkButton("◀ 左栏", ToggleLeftPane, "收起/展开左侧商店列表与物品库");
+        _btnToggleRight = MakeDarkButton("右栏 ▶", ToggleRightPane, "收起/展开右侧属性面板");
+        arrangeBar.Children.Add(_btnToggleLeft);
+        arrangeBar.Children.Add(new Border { Width = 1, Height = 18, Background = BorderGoldLine, Margin = new Thickness(4, 0, 6, 0) });
+
         arrangeBar.Children.Add(MakeDarkButton("← 前移", () => MoveSelectedBy(-1), "将选中商品向前移动一格 (Alt+←)"));
         arrangeBar.Children.Add(MakeDarkButton("→ 后移", () => MoveSelectedBy(1), "将选中商品向后移动一格 (Alt+→)"));
         arrangeBar.Children.Add(MakeDarkButton("置顶", MoveSelectedToTop, "移至当前分页首位"));
@@ -387,6 +413,8 @@ public sealed class Shop100EditorPanel : DockPanel
         arrangeBar.Children.Add(_btnCol2);
         arrangeBar.Children.Add(_btnCol3);
         arrangeBar.Children.Add(_btnCol1);
+        arrangeBar.Children.Add(new Border { Width = 1, Height = 18, Background = BorderGoldLine, Margin = new Thickness(6, 0, 6, 0) });
+        arrangeBar.Children.Add(_btnToggleRight);
         arrangeBorder.Child = arrangeBar;
         shopDock.Children.Add(arrangeBorder);
 
@@ -404,9 +432,10 @@ public sealed class Shop100EditorPanel : DockPanel
         tabArea.Child = tabStack;
         shopDock.Children.Add(tabArea);
 
-        // Scrollable item grid + bottom drop zone
+        // Scrollable item grid + empty placeholder + bottom drop zone
         var gridStack = new StackPanel();
         gridStack.Children.Add(_cardGrid);
+        gridStack.Children.Add(_emptyListHint);
         _bottomDropZone = new Border
         {
             Margin = new Thickness(8, 6, 8, 10),
@@ -447,12 +476,15 @@ public sealed class Shop100EditorPanel : DockPanel
         Grid.SetColumn(rightBorder, 4);
         mainGrid.Children.Add(rightBorder);
 
-        var rightDock = new DockPanel();
-        rightBorder.Child = rightDock;
+        var rightGrid = new Grid();
+        rightGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        rightGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 140 });
+        rightBorder.Child = rightGrid;
+
+        var topRightStack = new StackPanel();
 
         // Selected item header
         var selHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-        DockPanel.SetDock(selHeader, Dock.Top);
         _selIconFrame.BorderBrush = BorderCardIdle;
         _selIconFrame.Child = _selIcon;
         DockPanel.SetDock(_selIconFrame, Dock.Left);
@@ -462,11 +494,10 @@ public sealed class Shop100EditorPanel : DockPanel
         selTextStack.Children.Add(_selName);
         selTextStack.Children.Add(_selSub);
         selHeader.Children.Add(selTextStack);
-        rightDock.Children.Add(selHeader);
+        topRightStack.Children.Add(selHeader);
 
         // Quick visual editor stack
         var quickStack = new StackPanel();
-        DockPanel.SetDock(quickStack, Dock.Top);
 
         // Item code row
         var codeRow = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
@@ -494,9 +525,24 @@ public sealed class Shop100EditorPanel : DockPanel
         _quick115Box.Child = q115Stack;
         quickStack.Children.Add(_quick115Box);
         quickStack.Children.Add(_quick115Hint);
+        topRightStack.Children.Add(quickStack);
 
-        quickStack.Children.Add(new TextBlock { Text = "原始字段明细 (高级)", FontWeight = FontWeights.SemiBold, FontSize = 11.5, Margin = new Thickness(0, 8, 0, 3) });
-        rightDock.Children.Add(quickStack);
+        var topRightScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            MaxHeight = 380,
+            Content = topRightStack
+        };
+        Grid.SetRow(topRightScroll, 0);
+        rightGrid.Children.Add(topRightScroll);
+
+        var rightDock = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+        var rawHeader = new TextBlock { Text = "原始字段明细 (高级)", FontWeight = FontWeights.SemiBold, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 3) };
+        DockPanel.SetDock(rawHeader, Dock.Top);
+        rightDock.Children.Add(rawHeader);
+        Grid.SetRow(rightDock, 1);
+        rightGrid.Children.Add(rightDock);
 
         // Bottom raw optional field adder
         var optPanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -672,6 +718,48 @@ public sealed class Shop100EditorPanel : DockPanel
             RefreshPalette();
     }
 
+    private void ToggleLeftPane()
+    {
+        if (!_leftCollapsed)
+        {
+            _savedLeftWidth = _colLeft.ActualWidth > 100 ? _colLeft.ActualWidth : 235;
+            _colLeft.MinWidth = 0;
+            _colLeft.Width = new GridLength(0);
+            _colSp1.Width = new GridLength(0);
+            _leftCollapsed = true;
+            _btnToggleLeft.Content = "左栏 ▶";
+        }
+        else
+        {
+            _colLeft.MinWidth = 170;
+            _colLeft.Width = new GridLength(_savedLeftWidth);
+            _colSp1.Width = new GridLength(5);
+            _leftCollapsed = false;
+            _btnToggleLeft.Content = "◀ 左栏";
+        }
+    }
+
+    private void ToggleRightPane()
+    {
+        if (!_rightCollapsed)
+        {
+            _savedRightWidth = _colRight.ActualWidth > 100 ? _colRight.ActualWidth : 285;
+            _colRight.MinWidth = 0;
+            _colRight.Width = new GridLength(0);
+            _colSp2.Width = new GridLength(0);
+            _rightCollapsed = true;
+            _btnToggleRight.Content = "◀ 右栏";
+        }
+        else
+        {
+            _colRight.MinWidth = 235;
+            _colRight.Width = new GridLength(_savedRightWidth);
+            _colSp2.Width = new GridLength(5);
+            _rightCollapsed = false;
+            _btnToggleRight.Content = "右栏 ▶";
+        }
+    }
+
     private void SetGridColumns(int cols)
     {
         _gridColumns = cols;
@@ -783,6 +871,7 @@ public sealed class Shop100EditorPanel : DockPanel
         _selectedItem = null;
 
         _titleNpc.Text = npcId >= 0 ? $"{npcName} (NPC {npcId})" : System.IO.Path.GetFileNameWithoutExtension(f.FileName);
+        _titleNpc.ToolTip = _titleNpc.Text;
         _formatBadge.Visibility = Visibility.Visible;
         _formatBadgeText.Text = Shop100Bridge.FormatBadge(doc.Format);
         _formatBadge.Background = doc.Format switch
@@ -791,8 +880,10 @@ public sealed class Shop100EditorPanel : DockPanel
             ShopFormat.V100ItemList => BgBadge100,
             _ => BgBadgeLegacy
         };
-        string warnDesc = doc.Warnings.Count > 0 ? $" · 容错警告 {doc.Warnings.Count}" : string.Empty;
-        _titleSub.Text = $"{f.FileName} · {doc.Lists.Count} 个分页/分类 / {doc.Items.Count} 条商品{warnDesc}";
+        string warnDesc = doc.Warnings.Count > 0 ? $" · 警告 {doc.Warnings.Count}" : string.Empty;
+        string shortName = System.IO.Path.GetFileName(f.FileName);
+        _titleSub.Text = $"{shortName} · {doc.Lists.Count} 分页 · {doc.Items.Count} 商品{warnDesc}";
+        _titleSub.ToolTip = f.FileName;
 
         bool is115 = doc.Format == ShopFormat.Modern115;
         _quick115Box.Visibility = is115 ? Visibility.Visible : Visibility.Collapsed;
@@ -976,9 +1067,12 @@ public sealed class Shop100EditorPanel : DockPanel
         var activeList = _doc?.Lists.FirstOrDefault(l => l.Ordinal == _activeListOrdinal);
         if (activeList == null || _group == null)
         {
+            _emptyListHint.Visibility = Visibility.Collapsed;
             SelectCardItem(null);
             return;
         }
+
+        _emptyListHint.Visibility = activeList.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         // Preserve selection if still inside this list
         if (_selectedItem != null && !activeList.Items.Any(i => ReferenceEquals(i.Start, _selectedItem.Start)))
@@ -1012,8 +1106,9 @@ public sealed class Shop100EditorPanel : DockPanel
             BorderBrush = isSelected ? BorderGoldActive : BorderCardIdle,
             BorderThickness = new Thickness(isSelected ? 2 : 1),
             CornerRadius = new CornerRadius(4),
+            MinHeight = 56,
             Margin = new Thickness(4),
-            Padding = new Thickness(7, 6, 8, 6),
+            Padding = new Thickness(8, 6, 9, 6),
             AllowDrop = true,
             Cursor = Cursors.Hand,
             Tag = item,

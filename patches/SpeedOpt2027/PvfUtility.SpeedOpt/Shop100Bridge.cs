@@ -98,6 +98,13 @@ public static class Shop100Bridge
             tabs.Items.Add(legacyTab);
             window.Content = tabs;
 
+            double maxW = Math.Max(900, SystemParameters.WorkArea.Width - 40);
+            double maxH = Math.Max(640, SystemParameters.WorkArea.Height - 40);
+            if (double.IsNaN(window.Width) || window.Width < 1260)
+                window.Width = Math.Min(1320, maxW);
+            if (double.IsNaN(window.Height) || window.Height < 760)
+                window.Height = Math.Min(820, maxH);
+
             if (window.DataContext != null)
             {
                 Hosts.AddOrUpdate(window.DataContext, new AttachedHost
