@@ -45,5 +45,13 @@
       <HintPath>..\work\ref_publicized\PvfUtility.FullFix.Compat.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Swordfish.NET.CollectionsV3">
+      <HintPath>..\work\extracted\files\Swordfish.NET.CollectionsV3.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="DevExpress.Mvvm.v24.1">
+      <HintPath>..\work\extracted\files\DevExpress.Mvvm.v24.1.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 </Project>

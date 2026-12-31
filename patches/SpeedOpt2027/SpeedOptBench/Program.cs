@@ -98,6 +98,15 @@ internal static class Program
             }
             return SaveTest(extra[0]);
         }
+        if (mode == "verify-shops")
+        {
+            if (extra.Length < 1)
+            {
+                Console.Error.WriteLine("Usage: SpeedOptBench verify-shops <runtimeDir> <pvfPath>");
+                return 1;
+            }
+            return VerifyShops(extra[0]);
+        }
         if (mode == "bench")
         {
             // Verify IgnoresAccessChecksTo works with real runtime DLLs
@@ -747,5 +756,258 @@ internal static class Program
         long tTree = sw.ElapsedMilliseconds;
         Console.WriteLine($"  TreeGroup.CreateTreeTaskAsync (nodes={CountTreeNodes(tg._Trees):N0}): {tTree} ms");
         grp.Clear();
+    }
+
+    private static int VerifyShops(string pvfPath)
+    {
+        Console.WriteLine($"\n=== VERIFY-SHOPS: {pvfPath} ===");
+        var grp = new PvfGroup();
+        var sw = Stopwatch.StartNew();
+        bool ok = grp.OpenPvfPack(pvfPath, new NullProgress()).GetAwaiter().GetResult();
+        Console.WriteLine($"  Opened ({grp.ContainerFormat}, ok={ok}, files={grp.FileList?.Count ?? 0:N0}) in {sw.ElapsedMilliseconds} ms");
+        if (!ok) return 2;
+
+        // Ensure PvfUtility.SpeedOpt is loaded
+        var shopAsm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "PvfUtility.SpeedOpt")
+                      ?? AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(_runtimeDir, "PvfUtility.SpeedOpt.dll"));
+        var bridgeType = shopAsm.GetType("PvfUtility.SpeedOpt.Shop100Bridge", throwOnError: true)!;
+        var docType = shopAsm.GetType("PvfUtility.SpeedOpt.Shop100Document", throwOnError: true)!;
+        var bootstrapType = typeof(PvfGroup).Assembly.GetType("PvfCode.Compatibility.Shop115Bootstrap", throwOnError: true)!;
+        var mBootstrapCall = bootstrapType.GetMethod("Call", BindingFlags.Public | BindingFlags.Static)!;
+
+        var mReadBytes = bridgeType.GetMethod("ReadFileBytes")!;
+        var mDetect = bridgeType.GetMethod("DetectFormat")!;
+        var mParseDoc = bridgeType.GetMethod("ParseDocument")!;
+        var mEnsureCodes = bridgeType.GetMethod("EnsureShopCodesReady")!;
+        var mResolveItemName = bridgeType.GetMethod("ResolveItemName")!;
+        var mResolveNpc = bridgeType.GetMethod("ResolveNpcInfo")!;
+        var mTagId = bridgeType.GetMethod("TagId")!;
+
+        var swCodes = Stopwatch.StartNew();
+        mEnsureCodes.Invoke(null, new object[] { grp });
+        Console.WriteLine($"  EnsureShopCodesReady took {swCodes.ElapsedMilliseconds} ms (filled={Cn100.LastShopCodesFilled:N0})");
+
+        var shopPaths = grp.FileList.Keys
+            .Where(k => k.StartsWith("itemshop/", StringComparison.OrdinalIgnoreCase) && k.EndsWith(".shp", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        Console.WriteLine($"  Total .shp files: {shopPaths.Length}");
+
+        var formatCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        int invalidCount = 0;
+        int mismatchCount = 0;
+        int warningFiles = 0;
+        var badSamples = new List<string>();
+        var warningSamples = new List<string>();
+
+        int sampledItems = 0;
+        int resolvedNames = 0;
+        var sampleShopNames = new List<string>();
+
+        foreach (string sp in shopPaths)
+        {
+            var pf = grp.FileList[sp];
+            byte[] data = (byte[])mReadBytes.Invoke(null, new object[] { pf })!;
+            string fmt = mDetect.Invoke(null, new object[] { data, grp })!.ToString()!;
+            formatCounts[fmt] = formatCounts.GetValueOrDefault(fmt) + 1;
+
+            if (fmt == "Legacy")
+                continue;
+
+            object doc = mParseDoc.Invoke(null, new object[] { data, grp })!;
+            bool isValid = (bool)docType.GetProperty("IsValid")!.GetValue(doc)!;
+            var warnings = ((System.Collections.IList)docType.GetProperty("Warnings")!.GetValue(doc)!);
+            if (warnings.Count > 0)
+            {
+                warningFiles++;
+                if (warningSamples.Count < 5)
+                    warningSamples.Add($"{sp}: {warnings[0]}");
+            }
+
+            if (!isValid)
+            {
+                invalidCount++;
+                if (badSamples.Count < 10)
+                {
+                    var errs = (System.Collections.IEnumerable)docType.GetProperty("Errors")!.GetValue(doc)!;
+                    badSamples.Add($"{sp} [{fmt}]: {string.Join("; ", errs.Cast<object>().Take(2))}");
+                }
+                continue;
+            }
+
+            byte[] roundTrip = (byte[])docType.GetMethod("ToBytes")!.Invoke(doc, null)!;
+            if (!data.AsSpan().SequenceEqual(roundTrip))
+            {
+                mismatchCount++;
+                if (badSamples.Count < 10)
+                    badSamples.Add($"{sp} [{fmt}]: byte mismatch (orig={data.Length}, rt={roundTrip.Length})");
+            }
+
+            if (sampledItems < 20 && (fmt == "Modern115" || fmt == "V100ItemList"))
+            {
+                var items = (System.Collections.IList)docType.GetProperty("Items")!.GetValue(doc)!;
+                if (items.Count > 0)
+                {
+                    var firstItem = items[0]!;
+                    int? code = (int?)firstItem.GetType().GetProperty("ItemCode")!.GetValue(firstItem);
+                    if (code.HasValue && code.Value >= 0)
+                    {
+                        string nm = (string)mResolveItemName.Invoke(null, new object[] { grp, code.Value })!;
+                        sampledItems++;
+                        if (!string.IsNullOrWhiteSpace(nm) && nm != "未找到物品定义" && nm != "物品名称暂不可用")
+                            resolvedNames++;
+                        if (sampleShopNames.Count < 5)
+                        {
+                            var npcTuple = mResolveNpc.Invoke(null, new object[] { grp, pf })!;
+                            int npcId = (int)npcTuple.GetType().GetField("Item1")!.GetValue(npcTuple)!;
+                            string npcName = (string)npcTuple.GetType().GetField("Item2")!.GetValue(npcTuple)!;
+                            sampleShopNames.Add($"{sp} [{fmt}] npc=({npcId}:{npcName}) item0=({code}:{nm})");
+                        }
+                    }
+                }
+            }
+        }
+
+        Console.WriteLine("  Format breakdown: " + string.Join(", ", formatCounts.Select(kv => $"{kv.Key}={kv.Value}")));
+        Console.WriteLine($"  Invalid={invalidCount}, ByteMismatch={mismatchCount}, WarningFiles={warningFiles}");
+        Console.WriteLine($"  Sampled item names resolved: {resolvedNames}/{sampledItems}");
+        foreach (var s in sampleShopNames) Console.WriteLine("    SAMPLE: " + s);
+        foreach (var w in warningSamples) Console.WriteLine("    WARN: " + w);
+        foreach (var b in badSamples) Console.WriteLine("    FAIL: " + b);
+
+        // Edit round-trip & PreviewSnapshot tests on known shops
+        Func<string, int> tagIdFn = t => (int)mTagId.Invoke(null, new object[] { grp, t })!;
+        string[] testShops =
+        {
+            "itemshop/100001774_enchant_book.shp",
+            "itemshop/100000332_siroco_aganzo.shp",
+            "itemshop/100000712_hugh_fitzrary.shp",
+            "itemshop/100000607_odruz.shp"
+        };
+        int editFailures = 0;
+        foreach (string tsp in testShops)
+        {
+            if (!grp.FileList.TryGetValue(tsp, out var tpf))
+                continue;
+            byte[] orig = (byte[])mReadBytes.Invoke(null, new object[] { tpf })!;
+            string fmt = mDetect.Invoke(null, new object[] { orig, grp })!.ToString()!;
+            Console.WriteLine($"  [TEST] {tsp} ({fmt}, {orig.Length} B)");
+
+            // PreviewSnapshot + PreviewNames via hooked Shop115Bootstrap.Call
+            object snapObj = mBootstrapCall.Invoke(null, new object[] { "PreviewSnapshot", new object[] { tpf, grp } });
+            if (snapObj is not PvfFile snap)
+            {
+                Console.WriteLine($"    FAIL PreviewSnapshot returned null for {tsp}");
+                editFailures++;
+            }
+            else
+            {
+                var names = mBootstrapCall.Invoke(null, new object[] { "PreviewNames", new object[] { snap } }) as List<string>;
+                int sellId = Cn100.ShopSellItemId(grp.Strtable, "[sell item]");
+                bool hasSection = snap.FindSectionIndex(sellId, out _);
+                Console.WriteLine($"    PreviewSnapshot OK: hasSection={hasSection}, tabs={names?.Count ?? 0} ({string.Join(" | ", (names ?? new List<string>()).Take(3))})");
+                if (!hasSection || names == null || names.Count == 0)
+                    editFailures++;
+            }
+
+            // Edit round-trip test
+            object doc = mParseDoc.Invoke(null, new object[] { orig, grp })!;
+            var lists = (System.Collections.IList)docType.GetProperty("Lists")!.GetValue(doc)!;
+            var items = (System.Collections.IList)docType.GetProperty("Items")!.GetValue(doc)!;
+            if (lists.Count == 0) continue;
+
+            int origItemCount = items.Count;
+            int origListCount = lists.Count;
+
+            // Find unused slot for Modern115
+            var used = new HashSet<int>();
+            foreach (var it in items)
+            {
+                var sv = (int?)it.GetType().GetProperty("Slot")!.GetValue(it);
+                if (sv.HasValue) used.Add(sv.Value);
+            }
+            int newSlot = 0; while (used.Contains(newSlot)) newSlot++;
+            int cloneSlot = newSlot + 1; while (used.Contains(cloneSlot)) cloneSlot++;
+
+            var added = docType.GetMethod("AddItem")!.Invoke(doc, new object[] { 0, newSlot, 999999, tagIdFn })!;
+            var cloned = docType.GetMethod("CloneItem")!.Invoke(doc, new object[] { added, cloneSlot })!;
+            var codeTok = cloned.GetType().GetProperty("CodeToken")!.GetValue(cloned)!;
+            docType.GetMethod("SetInteger")!.Invoke(doc, new object[] { codeTok, 888888 });
+
+            if (fmt == "Modern115")
+            {
+                docType.GetMethod("AddIntegerField")!.Invoke(doc, new object[] { cloned, "[price]", new[] { 12345 }, tagIdFn });
+                docType.GetMethod("RemoveOptionalField")!.Invoke(doc, new object[] { cloned, "[price]" });
+            }
+
+            docType.GetMethod("DeleteItem")!.Invoke(doc, new object[] { cloned });
+            docType.GetMethod("DeleteItem")!.Invoke(doc, new object[] { added });
+
+            // New arrangement primitives round-trip verification: InsertItemAt, MoveItem, MoveItemToList, SetOrAddIntegerField
+            var ins0 = docType.GetMethod("InsertItemAt")!.Invoke(doc, new object[] { 0, 0, newSlot, 777777, tagIdFn })!;
+            var movedEnd = docType.GetMethod("MoveItem")!.Invoke(doc, new object[] { ins0, origItemCount })!; // clamped to end of list 0
+            if (fmt == "Modern115")
+            {
+                movedEnd = docType.GetMethod("SetOrAddIntegerField")!.Invoke(doc, new object[] { movedEnd, "[price]", new[] { 1000 }, tagIdFn })!;
+                movedEnd = docType.GetMethod("SetOrAddIntegerField")!.Invoke(doc, new object[] { movedEnd, "[price]", new[] { 2500 }, tagIdFn })!;
+                movedEnd = docType.GetMethod("SetOrAddIntegerField")!.Invoke(doc, new object[] { movedEnd, "[need material]", new[] { 1001, 2, 1002, 5 }, tagIdFn })!;
+                movedEnd = docType.GetMethod("SetOrAddIntegerField")!.Invoke(doc, new object[] { movedEnd, "[need material]", new[] { 1001, 3 }, tagIdFn })!;
+                movedEnd = docType.GetMethod("SetOrAddIntegerField")!.Invoke(doc, new object[] { movedEnd, "[need material]", Array.Empty<int>(), tagIdFn })!;
+                movedEnd = docType.GetMethod("SetOrAddIntegerField")!.Invoke(doc, new object[] { movedEnd, "[price]", Array.Empty<int>(), tagIdFn })!;
+            }
+            if (origListCount > 1)
+            {
+                var movedOther = docType.GetMethod("MoveItemToList")!.Invoke(doc, new object[] { movedEnd, 1, 0 })!;
+                movedEnd = docType.GetMethod("MoveItemToList")!.Invoke(doc, new object[] { movedOther, 0, 0 })!;
+            }
+            docType.GetMethod("DeleteItem")!.Invoke(doc, new object[] { movedEnd });
+
+            // Reorder existing item forward and back if list 0 has >= 2 items
+            var curList0 = ((System.Collections.IList)docType.GetProperty("Lists")!.GetValue(doc)!)[0]!;
+            var curList0Items = (System.Collections.IList)curList0.GetType().GetProperty("Items")!.GetValue(curList0)!;
+            if (curList0Items.Count >= 2)
+            {
+                var firstOrig = curList0Items[0]!;
+                var shifted = docType.GetMethod("MoveItem")!.Invoke(doc, new object[] { firstOrig, 1 })!;
+                docType.GetMethod("MoveItem")!.Invoke(doc, new object[] { shifted, 0 });
+            }
+
+            byte[] afterEdit = (byte[])docType.GetMethod("ToBytes")!.Invoke(doc, null)!;
+            object reParsed = mParseDoc.Invoke(null, new object[] { afterEdit, grp })!;
+            bool rpValid = (bool)docType.GetProperty("IsValid")!.GetValue(reParsed)!;
+            int rpLists = ((System.Collections.IList)docType.GetProperty("Lists")!.GetValue(reParsed)!).Count;
+            int rpItems = ((System.Collections.IList)docType.GetProperty("Items")!.GetValue(reParsed)!).Count;
+            bool exactRestore = orig.AsSpan().SequenceEqual(afterEdit);
+            Console.WriteLine($"    EditRoundTrip+Arrange: valid={rpValid}, lists={rpLists}/{origListCount}, items={rpItems}/{origItemCount}, exactRestore={exactRestore}");
+            if (!rpValid || rpLists != origListCount || rpItems != origItemCount || !exactRestore)
+                editFailures++;
+        }
+
+        // Verify GetItemVisualMeta & SearchItems (numeric + Chinese query)
+        var mVisualMeta = bridgeType.GetMethod("GetItemVisualMeta")!;
+        var mSearch4 = bridgeType.GetMethod("SearchItems", new[] { typeof(PvfPack), typeof(string), typeof(string), typeof(int) })!;
+        if (mVisualMeta != null && mSearch4 != null)
+        {
+            var initialPal = (System.Collections.IList)mSearch4.Invoke(null, new object[] { grp, "", "stackable", 10 })!;
+            Console.WriteLine($"  Palette initial stackable count: {initialPal.Count}");
+            if (initialPal.Count > 0)
+            {
+                var first = initialPal[0]!;
+                int fCode = (int)first.GetType().GetField("Item1")!.GetValue(first)!;
+                string fName = (string)first.GetType().GetField("Item2")!.GetValue(first)!;
+                var meta = mVisualMeta.Invoke(null, new object[] { grp, fCode })!;
+                int rarity = (int)meta.GetType().GetField("Rarity")!.GetValue(meta)!;
+                Console.WriteLine($"  VisualMeta sample: code={fCode}, name=[{fName}], rarity={rarity}");
+                var byCode = (System.Collections.IList)mSearch4.Invoke(null, new object[] { grp, fCode.ToString(), "all", 10 })!;
+                if (byCode.Count == 0)
+                {
+                    Console.WriteLine($"  FAIL SearchItems by code {fCode} returned 0!");
+                    editFailures++;
+                }
+            }
+        }
+
+        grp.Clear();
+        return (invalidCount == 0 && mismatchCount == 0 && editFailures == 0) ? 0 : 1;
     }
 }

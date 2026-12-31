@@ -95,6 +95,9 @@ internal static partial class Program
                 count += Forward(mod, "PvfCode.PvfGroup", "IavtLc8XT", 1, hooksType, "PvfGroupPostSaveRefresh");
                 count += Forward(mod, "PvfCode.Services.ServiceItemCodeTable", "Init", 1, hooksType, "ServiceItemCodeTableInit");
                 count += Forward(mod, "PvfCode.Services.ServiceItemCodeTable", "LoadLstFileItemCodes", 2, hooksType, "ServiceItemCodeTableLoadLst");
+                count += PatchStaticCtorNoOp(mod, "PvfCode.Compatibility.Shop115Bootstrap");
+                count += Forward(mod, "PvfCode.Compatibility.Shop115Bootstrap", "Call", 2, hooksType, "Shop115BootstrapCall");
+                count += Forward(mod, "Cn100Outer.Cn100", "ShopFillItemCodes", 1, hooksType, "Cn100ShopFillItemCodes");
                 return count;
             });
 
@@ -118,6 +121,9 @@ internal static partial class Program
                 count += Forward(mod, "PvfCode.ItemNameCache", "Load", 0, hooksType, "ItemNameCacheLoad");
                 count += Forward(mod, "PvfCode.AppCore", "ClearMemory", 0, hooksType, "AppCoreClearMemory");
                 count += Forward(mod, "PvfCode.PetPreviewInfo", "GetAdditionalSkillText", 2, hooksType, "PetPreviewGetAdditionalSkillText");
+                count += Forward(mod, "PvfCode.ViewModels.NpcShopEditor.FindNpcShopSource", "Create", 0, hooksType, "FindNpcShopSourceCreate", castReturn: true);
+                count += Forward(mod, "PvfCode.ViewModels.NpcShopEditor.FindNpcShopSource", "get_NpcName", 0, hooksType, "FindNpcShopSourceGetNpcName");
+                count += Forward(mod, "PvfCode.ViewModels.NpcShopEditor.NpcShopEditorViewModel", "InitItemsSource", 0, hooksType, "NpcShopEditorInitItemsSource");
                 return count;
             });
     }
@@ -173,6 +179,20 @@ internal static partial class Program
 
         method.Body = body;
         Console.WriteLine($"  Hooked {typeName}.{methodName} -> {hookName}");
+        return 1;
+    }
+
+    private static int PatchStaticCtorNoOp(ModuleDefMD mod, string typeName)
+    {
+        var type = mod.Find(typeName, isReflectionName: true)
+            ?? throw new InvalidOperationException($"Type not found: {typeName} in {mod.Name}");
+        var cctor = type.Methods.FirstOrDefault(m => m.IsStatic && m.Name == ".cctor");
+        if (cctor == null)
+            return 0;
+        var body = new CilBody { InitLocals = false, MaxStack = 1, KeepOldMaxStack = false };
+        body.Instructions.Add(OpCodes.Ret.ToInstruction());
+        cctor.Body = body;
+        Console.WriteLine($"  NoOp {typeName}..cctor");
         return 1;
     }
 

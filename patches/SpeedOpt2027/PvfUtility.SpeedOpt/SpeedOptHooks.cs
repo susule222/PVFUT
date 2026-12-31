@@ -233,4 +233,21 @@ public static class SpeedOptHooks
 
     public static string PetPreviewGetAdditionalSkillText(object pvf, object equ)
         => string.Empty;
+
+    // --- Shop 100+ (PvfCode.Services) ---
+    public static object Shop115BootstrapCall(string methodName, object[] args)
+        => Shop100Bridge.HandleShop115Call(methodName, args);
+
+    public static void Cn100ShopFillItemCodes(object pvfPack)
+        => Shop100Bridge.EnsureShopCodesReady(pvfPack as PvfGroup);
+
+    // --- Shop 100+ (pvfUtility) ---
+    public static object FindNpcShopSourceCreate()
+        => Shop100Bridge.FindNpcShopSourceCreate();
+
+    public static string FindNpcShopSourceGetNpcName(object src)
+        => Shop100Bridge.FindNpcShopSourceGetNpcName(src);
+
+    public static void NpcShopEditorInitItemsSource(object vm)
+        => Shop100Bridge.NpcShopEditorInitItemsSource(vm);
 }
