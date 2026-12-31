@@ -117,6 +117,7 @@ internal static partial class Program
                 count += Forward(mod, "PvfCode.PvfTreeFileBase", "Order", 0, hooksType, "NodeOrder");
                 count += Forward(mod, "PvfCode.ItemNameCache", "Load", 0, hooksType, "ItemNameCacheLoad");
                 count += Forward(mod, "PvfCode.AppCore", "ClearMemory", 0, hooksType, "AppCoreClearMemory");
+                count += Forward(mod, "PvfCode.PetPreviewInfo", "GetAdditionalSkillText", 2, hooksType, "PetPreviewGetAdditionalSkillText");
                 return count;
             });
     }

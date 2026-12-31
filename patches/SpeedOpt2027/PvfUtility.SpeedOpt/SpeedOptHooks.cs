@@ -230,4 +230,7 @@ public static class SpeedOptHooks
 
     public static Task AppCoreClearMemory()
         => UiTreeAndCacheOpt.AppCoreClearMemory();
+
+    public static string PetPreviewGetAdditionalSkillText(object pvf, object equ)
+        => string.Empty;
 }
