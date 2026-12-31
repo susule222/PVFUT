@@ -283,14 +283,14 @@ internal static class Program
         Console.WriteLine($"Re-open SaveOriginal ok={ok2}, count={grp2.FileList.Count:N0}/{origCount:N0}, sampleMatch={match1}");
         grp2.Clear();
 
-        // 2. SaveWithTemplate (add a real binary dummy file and verify sample item name + bytes)
+        // 2. SaveWithTemplate (add a real .lua text/raw dummy file and verify sample item name + bytes)
         string sampleNameBefore = Cn100.SafeItemNameByFile(grp, samplePf) ?? "";
-        var addedPf = new PvfFile("speedopt_memtest_dummy.bin");
-        byte[] dummyData = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02, 0x03, 0x04, 0x55, 0xAA, 0x11, 0x22 };
+        var addedPf = new PvfFile("speedopt_memtest_dummy.lua");
+        byte[] dummyData = Encoding.UTF8.GetBytes("return 1\n");
         addedPf.InitPlainFile(dummyData, dummyData.Length, isUpdated: true);
         addedPf.IsNewFile = true;
         addedPf.ContainerFormat = PvfContainerFormat.NewNkpi;
-        addedPf.NewPvfDataType = 0;
+        addedPf.NewPvfDataType = 4;
         grp.FileList[addedPf.FileName] = addedPf;
         grp.PvfIsOpen = true;
         sw.Restart();
@@ -299,7 +299,7 @@ internal static class Program
 
         var grp3 = new PvfGroup();
         bool ok3 = grp3.OpenPvfPack(outMod, new NullProgress()).GetAwaiter().GetResult();
-        bool hasDummy = grp3.FileList.TryGetValue("speedopt_memtest_dummy.bin", out var dummyRead);
+        bool hasDummy = grp3.FileList.TryGetValue("speedopt_memtest_dummy.lua", out var dummyRead);
         byte[] dummyBytes = hasDummy ? (Cn100.EnsureFileData(dummyRead) ?? Array.Empty<byte>()) : Array.Empty<byte>();
         bool dummyMatch = hasDummy && dummyRead.DataLen == dummyData.Length && dummyBytes.AsSpan(0, dummyData.Length).SequenceEqual(dummyData);
         var pf3 = grp3.FileList[sampleKey];
@@ -400,14 +400,8 @@ internal static class Program
                 if (!kv.Key.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) continue;
                 if (targets.Contains(kv.Key)) continue;
                 var pf = kv.Value;
-                bool hasData = pf.DataLen > 0;
-                if (!hasData && pf.ContainerFormat == PvfContainerFormat.NewNkpi && grp.WxF2V56eDh != null)
-                {
-                    int idx = pf.NewPvfOriginalIndex;
-                    if ((uint)idx < (uint)grp.WxF2V56eDh.Entries.Count && grp.WxF2V56eDh.Entries[idx].DataSize > 0)
-                        hasData = true;
-                }
-                if (!hasData) continue;
+                byte[] d = Cn100.EnsureFileData(pf);
+                if (d == null || d.Length < 8) continue;
                 targets.Add(kv.Key);
                 picked++;
                 if (picked >= 2) break;
