@@ -37,7 +37,7 @@
   - 补齐 `弓箭手`、`帝国骑士`、23 种装备/武器子类型（含 `枪锚`、`妖影弓` 等）、交易属性与 50 种现代 `.stk` 分类。
   - 修复无效 `-1/0` 的 `[set item master]` / `[part set index]` 导致右侧显示“套装主代码文件不存在 / 找不到套装主文件”面板的问题。
 - **`patches/SpeedOpt2027/`**：`PvfGroup`、`NewNkpiArchive`、`Cn100` 及哈希/加解密路径性能优化与基准测试，新增 `CompactPoolState` 与 `DiskBackedArchive` 内存/磁盘优化。
-- **`patches/notify_patch/` & `patches/splash_patch/`**：通知与动态启动画面补丁器源码及 `helper/` 运行时辅助源码。
+- **`patches/notify_patch/` & `patches/splash_patch/`**：通知与动态启动画面补丁器源码及 `helper/` 运行时辅助源码（`splash_patch` 保留原 600×400 前景排版，仅将静态加载背景替换为 60 FPS 动态 3D 粒子波浪极光背景）。
 - **`patches/no_addskill_patch/`**：隐藏宠物预览 `PvfCode.PetPreviewInfo.GetAdditionalSkillText` 附加技能文本。
 
 ## 说明

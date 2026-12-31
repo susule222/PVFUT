@@ -2,12 +2,12 @@ using Mono.Cecil;
 using Mono.Cecil.Cil;
 using System.Security.Cryptography;
 
-const string ExpectedBaselineHash = "1FBF978A69AC68DCAD100BB622853564E91DD7B46E62FECA2BB12BE0765E2401";
+const string ExpectedBaselineHash = "1BCE734AB30A5A0EC022885ACDCB78D88A4625CB692FB0B202DDE9DBBD5B88A1";
 
-string searchDir = @"D:\Deepseek\PVFut\_splash_patch\extracted";
+string searchDir = @"D:\Deepseek\PVFut\_splash_patch\extracted_cur";
 string srcPvf = Path.Combine(searchDir, "pvfUtility.dll");
 string helperDll = @"D:\Deepseek\PVFut\_splash_patch\helper\bin\Release\net6.0-windows\DynamicSplashHelper.dll";
-string outPvf = @"D:\Deepseek\PVFut\_splash_patch\out\pvfUtility.dll";
+string outPvf = @"D:\Deepseek\PVFut\_splash_patch\out_cur\pvfUtility.dll";
 Directory.CreateDirectory(Path.GetDirectoryName(outPvf)!);
 
 using (var f = File.OpenRead(srcPvf))
@@ -29,8 +29,8 @@ var helperMod = helperAsm.MainModule;
 
 string[] cloneNames =
 {
-    "PvfCode.DynamicSplashCanvas",
-    "PvfCode.DynamicSplashBuilder"
+    "PvfCode.DynamicSplashBgCanvas",
+    "PvfCode.DynamicSplashBgInstaller"
 };
 
 var typeMap = new Dictionary<string, TypeDefinition>(StringComparer.Ordinal);
@@ -148,7 +148,6 @@ MethodReference MapMethod(MethodReference src)
     return mr;
 }
 
-// Phase 1: create TypeDefinition shells
 foreach (var name in cloneNames)
 {
     var old = targetMod.GetType(name);
@@ -159,7 +158,6 @@ foreach (var name in cloneNames)
     typeMap[srcTd.FullName] = newTd;
 }
 
-// Phase 2: set base types, fields, method signatures
 foreach (var name in cloneNames)
 {
     var srcTd = helperMod.GetType(name)!;
@@ -190,7 +188,6 @@ foreach (var name in cloneNames)
     }
 }
 
-// Phase 3: clone IL method bodies
 foreach (var name in cloneNames)
 {
     var srcTd = helperMod.GetType(name)!;
@@ -256,21 +253,21 @@ foreach (var name in cloneNames)
     }
 }
 
-// Inject DynamicSplashBuilder.Build(this) into PvfCodeSplashScreenWindow..ctor()
+// Inject DynamicSplashBgInstaller.Attach(this) into PvfCodeSplashScreenWindow..ctor()
 var splashType = targetMod.GetType("PvfCode.SplashScreen.PvfCodeSplashScreenWindow")
     ?? throw new InvalidDataException("Missing PvfCode.SplashScreen.PvfCodeSplashScreenWindow");
 var splashCtor = splashType.Methods.Single(m => m.IsConstructor && !m.IsStatic);
-var buildMethod = typeMap["PvfCode.DynamicSplashBuilder"].Methods.Single(m => m.Name == "Build");
+var attachMethod = typeMap["PvfCode.DynamicSplashBgInstaller"].Methods.Single(m => m.Name == "Attach");
 {
     var il = splashCtor.Body.GetILProcessor();
     var retIns = splashCtor.Body.Instructions.Last(i => i.OpCode == OpCodes.Ret);
     il.InsertBefore(retIns, il.Create(OpCodes.Ldarg_0));
-    il.InsertBefore(retIns, il.Create(OpCodes.Call, buildMethod));
+    il.InsertBefore(retIns, il.Create(OpCodes.Call, attachMethod));
 }
 
 targetAsm.Write(outPvf);
 
-// Re-read & verify
+// Verify
 using var verify = AssemblyDefinition.ReadAssembly(outPvf, readerParams);
 var vMod = verify.MainModule;
 foreach (var n in cloneNames)
@@ -279,15 +276,12 @@ foreach (var n in cloneNames)
     Console.WriteLine($"Verified type: {td.FullName} (fields={td.Fields.Count}, methods={td.Methods.Count})");
 }
 var vCtor = vMod.GetType("PvfCode.SplashScreen.PvfCodeSplashScreenWindow").Methods.Single(m => m.IsConstructor && !m.IsStatic);
-bool hasBuildCall = vCtor.Body.Instructions.Any(i => i.Operand is MethodReference mr && mr.Name == "Build" && mr.DeclaringType.FullName == "PvfCode.DynamicSplashBuilder");
-if (!hasBuildCall)
-    throw new InvalidDataException("Verification failed: Build call missing from SplashScreen..ctor");
-Console.WriteLine("Verified DynamicSplashBuilder.Build call injected in PvfCodeSplashScreenWindow..ctor");
-
-var vRes = vMod.Resources.OfType<EmbeddedResource>().FirstOrDefault(r => r.Name == "startpage.html");
-Console.WriteLine($"Verified startpage.html preserved: {(vRes != null ? vRes.GetResourceData().Length : -1)} bytes");
+var vStrs = vCtor.Body.Instructions.Where(i => i.OpCode == OpCodes.Ldstr).Select(i => (string)i.Operand).ToList();
+bool hasAttach = vCtor.Body.Instructions.Any(i => i.Operand is MethodReference mr && mr.Name == "Attach" && mr.DeclaringType.FullName == "PvfCode.DynamicSplashBgInstaller");
+if (!hasAttach || !vStrs.Contains("2026.12") || !vStrs.Contains("PvfUtility for - 2027"))
+    throw new InvalidDataException($"Verification failed: hasAttach={hasAttach}, strs=[{string.Join(", ", vStrs)}]");
+Console.WriteLine($"Verified SplashScreen..ctor: hasAttach={hasAttach}, strs=[{string.Join(", ", vStrs)}]");
+Console.WriteLine($"Verified startpage.html preserved: {vMod.Resources.OfType<EmbeddedResource>().First(r => r.Name == "startpage.html").GetResourceData().Length} bytes");
 Console.WriteLine($"Verified LoggerBarOptimizer preserved: {vMod.GetType("PvfCode.LoggerBarOptimizer") != null}");
-var vProduct = verify.CustomAttributes.FirstOrDefault(ca => ca.AttributeType.Name == "AssemblyProductAttribute")?.ConstructorArguments[0].Value;
-Console.WriteLine($"Verified AssemblyProduct: {vProduct}");
 using var fs = File.OpenRead(outPvf);
-Console.WriteLine($"Patched pvfUtility.dll SHA256: {Convert.ToHexString(SHA256.HashData(fs))}");
+Console.WriteLine($"Patched out_cur\\pvfUtility.dll SHA256: {Convert.ToHexString(SHA256.HashData(fs))}");

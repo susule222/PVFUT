@@ -8,7 +8,7 @@
     <AssemblyName>DynamicSplashHelper</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="pvfUtility"><HintPath>..\extracted\pvfUtility.dll</HintPath></Reference>
-    <Reference Include="DevExpress.Xpf.Core.v24.1"><HintPath>..\extracted\DevExpress.Xpf.Core.v24.1.dll</HintPath></Reference>
+    <Reference Include="pvfUtility"><HintPath>..\extracted_cur\pvfUtility.dll</HintPath></Reference>
+    <Reference Include="DevExpress.Xpf.Core.v24.1"><HintPath>..\extracted_cur\DevExpress.Xpf.Core.v24.1.dll</HintPath></Reference>
   </ItemGroup>
 </Project>
