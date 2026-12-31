@@ -9,7 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="PvfCode.Services">
-      <HintPath>..\live_1213\PvfCode.Services.dll</HintPath>
+      <HintPath>..\extracted\PvfCode.Services.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="PvfCode.Models">
@@ -17,11 +17,11 @@
       <Private>false</Private>
     </Reference>
     <Reference Include="PvfCode.Dot">
-      <HintPath>..\..\audit_desc\bundle\PvfCode.Dot.dll</HintPath>
+      <HintPath>..\extracted\PvfCode.Dot.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="DevExpress.Mvvm.v24.1">
-      <HintPath>..\..\audit_desc\bundle\DevExpress.Mvvm.v24.1.dll</HintPath>
+      <HintPath>..\extracted\DevExpress.Mvvm.v24.1.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

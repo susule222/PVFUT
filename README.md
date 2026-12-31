@@ -44,3 +44,4 @@
 
 - 为保持仓库精简，已通过 `.gitignore` 排除体积较大的第三方程序集（`pvfUtility-master/lib/`）、编译输出（`bin/`、`obj/`）、运行包与备份文件（`*.exe`、`*.bak*`、`*.pvf`）。
 - 本地构建时，可使用 `patches/desc_fix/bundle.py` 从你的运行版 `.exe` 解出依赖 DLL，放置到对应引用目录后执行 `dotnet build -c Release`。
+- `patches/desc_fix`（引用路径已统一为 `..\extracted\` 与 `..\out\PvfCode.Models.dll`）与 `patches/SpeedOpt2027` 补丁位置正交；若 `SpeedOptTool` 基于未包含 `desc_fix` 的旧基线重新打包，请在打包后重新在 `PvfCode.Models.dll` / `PvfCode.Services.dll` 上叠加 `patches/desc_fix`（以免 `EquBlueAttributes` 回退导致“无法识别的职业类型 请联系作者”）。
