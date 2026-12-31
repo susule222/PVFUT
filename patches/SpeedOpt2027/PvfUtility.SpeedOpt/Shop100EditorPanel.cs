@@ -178,15 +178,20 @@ public sealed class Shop100EditorPanel : DockPanel
     private readonly TextBlock _selSub = new() { FontSize = 11, Foreground = Brushes.Gray, Margin = new Thickness(0, 2, 0, 0) };
 
     private readonly TextBox _qCode = new() { MinWidth = 90, Padding = new Thickness(3, 2, 3, 2) };
+    private readonly Border _effectiveCostBox = new() { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(8, 6, 8, 6), Background = FreezeBrush(0x18, 0x1A, 0x22), BorderBrush = FreezeBrush(0x5C, 0x4A, 0x2E), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
+    private readonly StackPanel _effectiveCostContent = new();
     private readonly Border _quick115Box = new() { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(6), BorderBrush = new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0xCC)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3) };
+    private readonly TextBlock _quickSourceCaption = new() { FontSize = 10.5, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 0, 0, 3), TextWrapping = TextWrapping.Wrap };
+    private readonly StackPanel _quick115OnlyRows = new();
+    private readonly Button _btnShpPriceOk, _btnShpPriceClr, _btnShpMatApply, _btnShpMatClr;
     private readonly TextBlock _quick115Hint = new() { FontSize = 11, Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 0) };
-    private readonly TextBox _qPrice = new() { MinWidth = 80, Padding = new Thickness(3, 2, 3, 2) };
-    private readonly TextBox _qAmount = new() { MinWidth = 80, Padding = new Thickness(3, 2, 3, 2) };
-    private readonly TextBox _qLimit = new() { MinWidth = 80, Padding = new Thickness(3, 2, 3, 2) };
-    private readonly TextBox _qMat1Code = new() { Width = 78, Padding = new Thickness(3, 2, 3, 2) };
+    private readonly TextBox _qPrice = new() { MinWidth = 70, Padding = new Thickness(3, 2, 3, 2) };
+    private readonly TextBox _qAmount = new() { MinWidth = 70, Padding = new Thickness(3, 2, 3, 2) };
+    private readonly TextBox _qLimit = new() { MinWidth = 70, Padding = new Thickness(3, 2, 3, 2) };
+    private readonly TextBox _qMat1Code = new() { Width = 78, Padding = new Thickness(3, 2, 3, 2), AllowDrop = true, ToolTip = "输入材料代码，或从左侧「物品库」拖入物品" };
     private readonly TextBox _qMat1Cnt = new() { Width = 48, Padding = new Thickness(3, 2, 3, 2) };
     private readonly TextBlock _qMat1Name = new() { FontSize = 11, Foreground = Brushes.DarkSlateGray, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly TextBox _qMat2Code = new() { Width = 78, Padding = new Thickness(3, 2, 3, 2) };
+    private readonly TextBox _qMat2Code = new() { Width = 78, Padding = new Thickness(3, 2, 3, 2), AllowDrop = true, ToolTip = "输入材料代码，或从左侧「物品库」拖入物品" };
     private readonly TextBox _qMat2Cnt = new() { Width = 48, Padding = new Thickness(3, 2, 3, 2) };
     private readonly TextBlock _qMat2Name = new() { FontSize = 11, Foreground = Brushes.DarkSlateGray, TextTrimming = TextTrimming.CharacterEllipsis };
 
@@ -508,19 +513,47 @@ public sealed class Shop100EditorPanel : DockPanel
         codeRow.Children.Add(_qCode);
         quickStack.Children.Add(codeRow);
 
-        // 115 quick fields box
-        var q115Stack = new StackPanel();
-        q115Stack.Children.Add(new TextBlock { Text = "快捷属性 (115 新版)", FontWeight = FontWeights.SemiBold, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 4) });
-        q115Stack.Children.Add(MakeQuickIntRow("金币价格:", _qPrice, "[price]"));
-        q115Stack.Children.Add(MakeQuickIntRow("购买数量:", _qAmount, "[purchase amount]"));
-        q115Stack.Children.Add(MakeQuickIntRow("限购引用:", _qLimit, "[replace purchase limit]"));
+        // Effective purchase conditions dark RPG preview box
+        _effectiveCostBox.Child = _effectiveCostContent;
+        quickStack.Children.Add(_effectiveCostBox);
 
-        q115Stack.Children.Add(new TextBlock { Text = "所需材料 [need material] (代码 / 数量):", FontSize = 11.5, Margin = new Thickness(0, 5, 0, 2) });
+        // Quick cost editor box (supports BOTH .shp override in 115 AND direct .stk/.equ editing in 100/110/115!)
+        var q115Stack = new StackPanel();
+        q115Stack.Children.Add(new TextBlock { Text = "编辑价格与材料", FontWeight = FontWeights.SemiBold, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 2) });
+        q115Stack.Children.Add(_quickSourceCaption);
+
+        var priceRow = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+        priceRow.Children.Add(new TextBlock { Text = "金币价格:", Width = 60, VerticalAlignment = VerticalAlignment.Center, FontSize = 11.5 });
+        _btnShpPriceClr = MakeSmallButton("清覆", () => ApplyQuickSingleTag("[price]", string.Empty));
+        _btnShpPriceClr.ToolTip = "清除商店 (.shp) 价格覆写，恢复物品文件默认值";
+        _btnShpPriceClr.Margin = new Thickness(2, 0, 0, 0);
+        DockPanel.SetDock(_btnShpPriceClr, Dock.Right);
+        priceRow.Children.Add(_btnShpPriceClr);
+        _btnShpPriceOk = MakeSmallButton("覆写", () => ApplyQuickSingleTag("[price]", _qPrice.Text));
+        _btnShpPriceOk.ToolTip = "作为商店 (.shp) 覆写保存金币价格";
+        _btnShpPriceOk.Margin = new Thickness(2, 0, 0, 0);
+        DockPanel.SetDock(_btnShpPriceOk, Dock.Right);
+        priceRow.Children.Add(_btnShpPriceOk);
+        priceRow.Children.Add(_qPrice);
+        q115Stack.Children.Add(priceRow);
+
+        _quick115OnlyRows.Children.Add(MakeQuickIntRow("购买数量:", _qAmount, "[purchase amount]"));
+        _quick115OnlyRows.Children.Add(MakeQuickIntRow("限购引用:", _qLimit, "[replace purchase limit]"));
+        q115Stack.Children.Add(_quick115OnlyRows);
+
+        q115Stack.Children.Add(new TextBlock { Text = "所需材料 (可拖入物品库道具):", FontSize = 11.5, Margin = new Thickness(0, 5, 0, 2) });
         q115Stack.Children.Add(MakeMaterialRow("材料1:", _qMat1Code, _qMat1Cnt, _qMat1Name));
         q115Stack.Children.Add(MakeMaterialRow("材料2:", _qMat2Code, _qMat2Cnt, _qMat2Name));
         var matBtnRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        matBtnRow.Children.Add(MakeSmallButton("应用材料", ApplyQuickMaterials));
-        matBtnRow.Children.Add(MakeSmallButton("清除材料", ClearQuickMaterials));
+        _btnShpMatApply = MakeSmallButton("覆写商店(.shp)", ApplyQuickMaterials);
+        _btnShpMatApply.ToolTip = "仅修改当前商店 .shp 文件中的 [need material] 覆写";
+        _btnShpMatClr = MakeSmallButton("清覆写", ClearQuickMaterials);
+        _btnShpMatClr.ToolTip = "移除商店 .shp 中的 [need material] 覆写，恢复物品文件默认值";
+        var btnItemFileApply = MakeSmallButton("写入物品文件(.stk/.equ)", ApplyQuickToItemFile);
+        btnItemFileApply.ToolTip = "直接修改该物品自身 .stk/.equ 文件中的 [price] 与 [need material]";
+        matBtnRow.Children.Add(_btnShpMatApply);
+        matBtnRow.Children.Add(_btnShpMatClr);
+        matBtnRow.Children.Add(btnItemFileApply);
         q115Stack.Children.Add(matBtnRow);
         _quick115Box.Child = q115Stack;
         quickStack.Children.Add(_quick115Box);
@@ -531,7 +564,7 @@ public sealed class Shop100EditorPanel : DockPanel
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            MaxHeight = 380,
+            MaxHeight = 460,
             Content = topRightStack
         };
         Grid.SetRow(topRightScroll, 0);
@@ -591,6 +624,8 @@ public sealed class Shop100EditorPanel : DockPanel
 
         _qMat1Code.TextChanged += (_, _) => UpdateMaterialPreview(_qMat1Code, _qMat1Name);
         _qMat2Code.TextChanged += (_, _) => UpdateMaterialPreview(_qMat2Code, _qMat2Name);
+        AttachPaletteDropToCodeBox(_qMat1Code, _qMat1Cnt);
+        AttachPaletteDropToCodeBox(_qMat2Code, _qMat2Cnt);
 
         SetPaletteCategory("all");
         SetGridColumns(2);
@@ -886,11 +921,15 @@ public sealed class Shop100EditorPanel : DockPanel
         _titleSub.ToolTip = f.FileName;
 
         bool is115 = doc.Format == ShopFormat.Modern115;
-        _quick115Box.Visibility = is115 ? Visibility.Visible : Visibility.Collapsed;
-        _quick115Hint.Visibility = is115 ? Visibility.Collapsed : Visibility.Visible;
-        _quick115Hint.Text = doc.Format == ShopFormat.V100ItemList
-            ? "100/110 [item list] 格式商品仅为整数代码，可拖拽排序或从左侧物品库拖入添加，保存时无损保留 [tab] / [category entry] / [id]。"
-            : "当前格式不支持子字段编辑。";
+        bool editableCost = doc.Format == ShopFormat.Modern115 || doc.Format == ShopFormat.V100ItemList;
+        _quick115Box.Visibility = editableCost ? Visibility.Visible : Visibility.Collapsed;
+        _quick115OnlyRows.Visibility = is115 ? Visibility.Visible : Visibility.Collapsed;
+        _btnShpPriceOk.Visibility = is115 ? Visibility.Visible : Visibility.Collapsed;
+        _btnShpPriceClr.Visibility = is115 ? Visibility.Visible : Visibility.Collapsed;
+        _btnShpMatApply.Visibility = is115 ? Visibility.Visible : Visibility.Collapsed;
+        _btnShpMatClr.Visibility = is115 ? Visibility.Visible : Visibility.Collapsed;
+        _quick115Hint.Visibility = editableCost ? Visibility.Collapsed : Visibility.Visible;
+        _quick115Hint.Text = "当前格式不支持价格与材料编辑。";
         _optionalField.IsEnabled = is115;
         _optionalValue.IsEnabled = is115;
         _btnAddField.IsEnabled = is115;
@@ -1100,6 +1139,49 @@ public sealed class Shop100EditorPanel : DockPanel
 
         bool isSelected = _selectedItem != null && ReferenceEquals(_selectedItem.Start, item.Start);
 
+        var shpMats = item.GetNeedMaterials();
+        var effMats = shpMats.Count > 0 ? shpMats : meta.DefaultMaterials;
+        bool matFromShp = shpMats.Count > 0;
+        int? shpPrice = item.GetIntField("[price]");
+        int? effPrice = shpPrice ?? meta.DefaultPrice;
+        bool priceFromShp = shpPrice.HasValue;
+        int? amount = item.GetIntField("[purchase amount]");
+        int? limit = item.GetIntField("[replace purchase limit]");
+
+        // Rich tooltip showing full effective price/materials/limit breakdown
+        string tipText;
+        if (code < 0)
+        {
+            tipText = $"#{indexInList + 1} 空位 (-1)";
+        }
+        else
+        {
+            var tipLines = new List<string>
+            {
+                $"#{indexInList + 1}  {meta.Name}",
+                $"代码: {code}" + (item.SlotToken != null ? $"  ·  条目编号: {item.Slot}" : string.Empty)
+            };
+            if (effPrice.HasValue && (effPrice.Value > 0 || effMats.Count == 0))
+                tipLines.Add($"金币价格: {effPrice.Value:N0} 金币（{(priceFromShp ? "商店覆写" : "物品文件")}）");
+            if (effMats.Count > 0)
+            {
+                tipLines.Add($"所需材料（{(matFromShp ? "商店覆写" : "物品文件")}）:");
+                foreach (var (mc, mn) in effMats)
+                {
+                    var mm = Shop100Bridge.GetItemVisualMeta(_group, mc);
+                    tipLines.Add($"  • {mm.Name} ×{mn} (ID: {mc})");
+                }
+            }
+            if (limit.HasValue)
+                tipLines.Add($"限购引用: {limit.Value}");
+            else if (!string.IsNullOrEmpty(meta.PurchaseLimitText))
+                tipLines.Add($"限购: {meta.PurchaseLimitText}");
+            if (amount.HasValue)
+                tipLines.Add($"单次购买: {amount.Value}");
+            tipLines.Add("提示: 可拖拽调换位置，右键查看更多操作");
+            tipText = string.Join("\n", tipLines);
+        }
+
         var card = new Border
         {
             Background = isSelected ? BgCardSelected : BgCard,
@@ -1112,9 +1194,7 @@ public sealed class Shop100EditorPanel : DockPanel
             AllowDrop = true,
             Cursor = Cursors.Hand,
             Tag = item,
-            ToolTip = code >= 0
-                ? $"#{indexInList + 1}  {meta.Name}\n代码: {code}" + (item.SlotToken != null ? $"  ·  条目编号: {item.Slot}" : string.Empty) + "\n提示: 可拖拽调换位置，右键查看更多操作"
-                : $"#{indexInList + 1} 空位 (-1)"
+            ToolTip = tipText
         };
         _cardBorders[item] = card;
 
@@ -1163,26 +1243,21 @@ public sealed class Shop100EditorPanel : DockPanel
         info.Children.Add(nameBlock);
 
         var costLine = new WrapPanel { Margin = new Thickness(0, 3, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        var materials = item.GetNeedMaterials();
-        int? price = item.GetIntField("[price]");
-        int? amount = item.GetIntField("[purchase amount]");
-        int? limit = item.GetIntField("[replace purchase limit]");
-
         bool hasCostChip = false;
-        if (materials.Count > 0)
+        if (effMats.Count > 0)
         {
             hasCostChip = true;
-            foreach (var (matCode, matCnt) in materials.Take(2))
+            foreach (var (matCode, matCnt) in effMats.Take(2))
             {
                 var matMeta = Shop100Bridge.GetItemVisualMeta(_group, matCode);
-                var matChip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 1), VerticalAlignment = VerticalAlignment.Center };
+                var matChip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 7, 1), VerticalAlignment = VerticalAlignment.Center };
                 if (matMeta.Icon != null)
                 {
                     matChip.Children.Add(new Image
                     {
                         Source = matMeta.Icon,
-                        Width = 15,
-                        Height = 15,
+                        Width = 16,
+                        Height = 16,
                         Margin = new Thickness(0, 0, 3, 0),
                         Stretch = Stretch.Uniform
                     });
@@ -1191,23 +1266,27 @@ public sealed class Shop100EditorPanel : DockPanel
                 matChip.Children.Add(new TextBlock
                 {
                     Text = $"{shortMat} ×{matCnt}",
-                    Foreground = TextMaterial,
+                    Foreground = matFromShp ? TextGoldTitle : TextMaterial,
                     FontSize = 11,
                     VerticalAlignment = VerticalAlignment.Center
                 });
                 costLine.Children.Add(matChip);
             }
+            if (effMats.Count > 2)
+                costLine.Children.Add(MakeChip($"+{effMats.Count - 2}种", TextMaterial));
+            if (matFromShp)
+                costLine.Children.Add(MakeChip("覆", TextPrice));
         }
-        if (price.HasValue)
+        if (effPrice.HasValue && (effPrice.Value > 0 || (effMats.Count == 0 && priceFromShp)))
         {
             hasCostChip = true;
             costLine.Children.Add(new TextBlock
             {
-                Text = $"{price.Value:N0} 金币",
+                Text = $"{effPrice.Value:N0} 金币" + (priceFromShp ? " (覆)" : string.Empty),
                 Foreground = TextPrice,
                 FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 0, 8, 1),
+                Margin = new Thickness(0, 0, 7, 1),
                 VerticalAlignment = VerticalAlignment.Center
             });
         }
@@ -1219,7 +1298,12 @@ public sealed class Shop100EditorPanel : DockPanel
         if (limit.HasValue)
         {
             hasCostChip = true;
-            costLine.Children.Add(MakeChip($"限购:{limit.Value}", TextBadgeBlue));
+            costLine.Children.Add(MakeChip($"限购引:{limit.Value}", TextBadgeBlue));
+        }
+        else if (!string.IsNullOrEmpty(meta.PurchaseLimitText))
+        {
+            hasCostChip = true;
+            costLine.Children.Add(MakeChip(meta.PurchaseLimitText, TextBadgeBlue));
         }
         if (!hasCostChip)
         {
@@ -1543,6 +1627,157 @@ public sealed class Shop100EditorPanel : DockPanel
     }
 
     // --- Right Inspector ---
+    private void AttachPaletteDropToCodeBox(TextBox codeBox, TextBox cntBox)
+    {
+        codeBox.PreviewDragOver += (_, e) =>
+        {
+            if (e.Data.GetDataPresent(DragPaletteFormat))
+            {
+                e.Effects = DragDropEffects.Copy;
+                e.Handled = true;
+            }
+        };
+        codeBox.PreviewDrop += (_, e) =>
+        {
+            if (e.Data.GetData(DragPaletteFormat) is PaletteDragPayload palPayload)
+            {
+                e.Handled = true;
+                codeBox.Text = palPayload.ItemCode.ToString(CultureInfo.InvariantCulture);
+                if (string.IsNullOrWhiteSpace(cntBox.Text))
+                    cntBox.Text = "1";
+                _status.Text = $"已填入材料代码 {palPayload.ItemCode}（{Shop100Bridge.ResolveItemName(_group, palPayload.ItemCode)}），点击「覆写商店(.shp)」或「写入物品文件(.stk/.equ)」保存。";
+            }
+        };
+    }
+
+    private void RenderEffectiveCostBox(ShopItem item, Shop100Bridge.ItemVisualMeta meta)
+    {
+        _effectiveCostContent.Children.Clear();
+        _effectiveCostContent.Children.Add(new TextBlock
+        {
+            Text = "当前生效购买条件",
+            FontSize = 11.5,
+            FontWeight = FontWeights.Bold,
+            Foreground = TextGoldTitle,
+            Margin = new Thickness(0, 0, 0, 4)
+        });
+
+        if (item == null || meta == null || (item.ItemCode ?? -1) < 0)
+        {
+            _effectiveCostContent.Children.Add(new TextBlock { Text = "未选中有效商品", FontSize = 11, Foreground = TextDim });
+            return;
+        }
+
+        var shpMats = item.GetNeedMaterials();
+        var effMats = shpMats.Count > 0 ? shpMats : meta.DefaultMaterials;
+        bool matFromShp = shpMats.Count > 0;
+        int? shpPrice = item.GetIntField("[price]");
+        int? effPrice = shpPrice ?? meta.DefaultPrice;
+        bool priceFromShp = shpPrice.HasValue;
+        int? amount = item.GetIntField("[purchase amount]");
+        int? limit = item.GetIntField("[replace purchase limit]");
+
+        bool anyShown = false;
+
+        if (effPrice.HasValue && (effPrice.Value > 0 || (effMats.Count == 0 && priceFromShp)))
+        {
+            anyShown = true;
+            var pr = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 3) };
+            pr.Children.Add(new TextBlock { Text = "金币: ", FontSize = 11.5, Foreground = TextMuted, VerticalAlignment = VerticalAlignment.Center });
+            pr.Children.Add(new TextBlock { Text = $"{effPrice.Value:N0} 金币", FontSize = 12, FontWeight = FontWeights.Bold, Foreground = TextPrice, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            pr.Children.Add(MakeChip(priceFromShp ? "商店覆写" : "物品文件", priceFromShp ? TextGoldTitle : TextMuted));
+            _effectiveCostContent.Children.Add(pr);
+        }
+
+        if (effMats.Count > 0)
+        {
+            anyShown = true;
+            var matHdr = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 3) };
+            matHdr.Children.Add(new TextBlock { Text = "所需材料:", FontSize = 11.5, Foreground = TextMuted, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+            matHdr.Children.Add(MakeChip(matFromShp ? "商店覆写" : "物品文件", matFromShp ? TextGoldTitle : TextMuted));
+            _effectiveCostContent.Children.Add(matHdr);
+
+            foreach (var (matCode, matCnt) in effMats)
+            {
+                var mm = Shop100Bridge.GetItemVisualMeta(_group, matCode);
+                var rb = new SolidColorBrush(Shop100Bridge.GetRarityColor(mm.Rarity));
+                rb.Freeze();
+
+                var mr = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+                var ib = new Border
+                {
+                    Width = 24,
+                    Height = 24,
+                    Background = BgSlot,
+                    BorderBrush = rb,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(2),
+                    Margin = new Thickness(0, 0, 6, 0),
+                    Child = mm.Icon != null
+                        ? new Image { Source = mm.Icon, Width = 20, Height = 20, Stretch = Stretch.Uniform }
+                        : new TextBlock { Text = "?", FontSize = 10, Foreground = TextDim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                };
+                DockPanel.SetDock(ib, Dock.Left);
+                mr.Children.Add(ib);
+
+                var cntTb = new TextBlock
+                {
+                    Text = $"×{matCnt}",
+                    FontSize = 12,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = TextMaterial,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(6, 0, 0, 0)
+                };
+                DockPanel.SetDock(cntTb, Dock.Right);
+                mr.Children.Add(cntTb);
+
+                var nt = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                nt.Children.Add(new TextBlock { Text = mm.Name, FontSize = 11.5, Foreground = rb, TextTrimming = TextTrimming.CharacterEllipsis });
+                nt.Children.Add(new TextBlock { Text = $"ID: {matCode}", FontSize = 9.5, Foreground = TextDim });
+                mr.Children.Add(nt);
+                _effectiveCostContent.Children.Add(mr);
+            }
+        }
+
+        if (meta.AlternativeMaterials.Count > 0)
+        {
+            anyShown = true;
+            var altNames = meta.AlternativeMaterials.Take(3).Select(c => Shop100Bridge.ResolveItemName(_group, c));
+            _effectiveCostContent.Children.Add(new TextBlock
+            {
+                Text = "替代材料: " + string.Join(" / ", altNames),
+                FontSize = 10.5,
+                Foreground = TextMuted,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 3, 0, 0)
+            });
+        }
+
+        if (limit.HasValue || !string.IsNullOrEmpty(meta.PurchaseLimitText) || amount.HasValue)
+        {
+            anyShown = true;
+            var limRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            if (limit.HasValue)
+                limRow.Children.Add(MakeChip($"限购引用: {limit.Value}", TextBadgeBlue));
+            else if (!string.IsNullOrEmpty(meta.PurchaseLimitText))
+                limRow.Children.Add(MakeChip(meta.PurchaseLimitText, TextBadgeBlue));
+            if (amount.HasValue)
+                limRow.Children.Add(MakeChip($"单次购买: {amount.Value}", TextBadgeBlue));
+            _effectiveCostContent.Children.Add(limRow);
+        }
+
+        if (!anyShown)
+        {
+            _effectiveCostContent.Children.Add(new TextBlock
+            {
+                Text = "免费 / 未配置购买材料与金币价格",
+                FontSize = 11,
+                Foreground = TextDim
+            });
+        }
+    }
+
     private void RefreshRightInspector()
     {
         if (_selectedItem == null || _group == null)
@@ -1552,6 +1787,7 @@ public sealed class Shop100EditorPanel : DockPanel
             _selName.Text = "未选中商品";
             _selName.Foreground = Brushes.Black;
             _selSub.Text = string.Empty;
+            _quickSourceCaption.Text = string.Empty;
             _qCode.Text = string.Empty;
             _qPrice.Text = string.Empty;
             _qAmount.Text = string.Empty;
@@ -1560,6 +1796,7 @@ public sealed class Shop100EditorPanel : DockPanel
             _qMat1Cnt.Text = string.Empty;
             _qMat2Code.Text = string.Empty;
             _qMat2Cnt.Text = string.Empty;
+            RenderEffectiveCostBox(null, null);
             _fields.ItemsSource = null;
             return;
         }
@@ -1575,16 +1812,29 @@ public sealed class Shop100EditorPanel : DockPanel
             ? $"代码: {code}  ·  条目编号: {_selectedItem.Slot}"
             : $"代码: {code}  ·  位置: #{(_selectedItem.Slot ?? 0) + 1}";
 
+        RenderEffectiveCostBox(_selectedItem, meta);
+
+        // Pre-populate quick editor with effective values (.shp override if set, else .stk/.equ defaults)
+        var shpPrice = _selectedItem.GetIntField("[price]");
+        var shpMats = _selectedItem.GetNeedMaterials();
+        bool hasShpPrice = shpPrice.HasValue;
+        bool hasShpMats = shpMats.Count > 0;
+        var effPrice = shpPrice ?? meta.DefaultPrice;
+        var effMats = hasShpMats ? shpMats : meta.DefaultMaterials;
+
+        _quickSourceCaption.Text = (hasShpPrice || hasShpMats)
+            ? $"当前显示: {(hasShpPrice ? "价格=商店覆写" : "价格=物品默认")} · {(hasShpMats ? "材料=商店覆写" : "材料=物品默认")}"
+            : "当前显示: 物品文件默认值（可覆写至商店或直接写入物品文件）";
+
         _qCode.Text = code.ToString(CultureInfo.InvariantCulture);
-        _qPrice.Text = _selectedItem.GetIntField("[price]")?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        _qPrice.Text = effPrice?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         _qAmount.Text = _selectedItem.GetIntField("[purchase amount]")?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         _qLimit.Text = _selectedItem.GetIntField("[replace purchase limit]")?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
 
-        var mats = _selectedItem.GetNeedMaterials();
-        _qMat1Code.Text = mats.Count >= 1 ? mats[0].ItemCode.ToString(CultureInfo.InvariantCulture) : string.Empty;
-        _qMat1Cnt.Text = mats.Count >= 1 ? mats[0].Count.ToString(CultureInfo.InvariantCulture) : string.Empty;
-        _qMat2Code.Text = mats.Count >= 2 ? mats[1].ItemCode.ToString(CultureInfo.InvariantCulture) : string.Empty;
-        _qMat2Cnt.Text = mats.Count >= 2 ? mats[1].Count.ToString(CultureInfo.InvariantCulture) : string.Empty;
+        _qMat1Code.Text = effMats.Count >= 1 ? effMats[0].ItemCode.ToString(CultureInfo.InvariantCulture) : string.Empty;
+        _qMat1Cnt.Text = effMats.Count >= 1 ? effMats[0].Count.ToString(CultureInfo.InvariantCulture) : string.Empty;
+        _qMat2Code.Text = effMats.Count >= 2 ? effMats[1].ItemCode.ToString(CultureInfo.InvariantCulture) : string.Empty;
+        _qMat2Cnt.Text = effMats.Count >= 2 ? effMats[1].Count.ToString(CultureInfo.InvariantCulture) : string.Empty;
         UpdateMaterialPreview(_qMat1Code, _qMat1Name);
         UpdateMaterialPreview(_qMat2Code, _qMat2Name);
 
@@ -1800,7 +2050,33 @@ public sealed class Shop100EditorPanel : DockPanel
         _selectedItem = _doc.SetOrAddIntegerField(_selectedItem, "[need material]", Array.Empty<int>(), t => Shop100Bridge.TagId(_group, t));
         RenderCards();
         UpdateDirtyVisual();
-        _status.Text = "已清除所需材料。";
+        _status.Text = "已清除商店 (.shp) 材料覆写，恢复物品文件默认值。";
+    }
+
+    private void ApplyQuickToItemFile()
+    {
+        Ready();
+        if (_selectedItem == null || _group == null) return;
+        int code = _selectedItem.ItemCode ?? -1;
+        if (code < 0)
+            throw new InvalidOperationException("请先为该空位设置有效商品代码。");
+
+        string pText = _qPrice.Text.Trim();
+        int? newPrice = string.IsNullOrEmpty(pText) ? null : int.Parse(pText, CultureInfo.InvariantCulture);
+
+        var mats = new List<(int Code, int Count)>(2);
+        string c1 = _qMat1Code.Text.Trim(), n1 = _qMat1Cnt.Text.Trim();
+        string c2 = _qMat2Code.Text.Trim(), n2 = _qMat2Cnt.Text.Trim();
+        if (!string.IsNullOrEmpty(c1) || !string.IsNullOrEmpty(n1))
+            mats.Add((int.Parse(c1, CultureInfo.InvariantCulture), int.Parse(n1, CultureInfo.InvariantCulture)));
+        if (!string.IsNullOrEmpty(c2) || !string.IsNullOrEmpty(n2))
+            mats.Add((int.Parse(c2, CultureInfo.InvariantCulture), int.Parse(n2, CultureInfo.InvariantCulture)));
+
+        bool changed = Shop100Bridge.UpdateItemFileCost(_group, code, newPrice, mats, updatePrice: true, updateMaterials: true);
+        RenderCards();
+        _status.Text = changed
+            ? $"已直接写入物品文件（ID {code}）的价格与材料，请在主窗口保存 PVF。"
+            : $"物品文件（ID {code}）的价格与材料未发生变化。";
     }
 
     private void EditRawField()

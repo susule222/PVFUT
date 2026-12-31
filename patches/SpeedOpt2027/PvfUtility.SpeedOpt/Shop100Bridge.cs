@@ -39,6 +39,21 @@ public static class Shop100Bridge
         public ImageSource Icon;
         public int Rarity = -1;
         public string FilePath;
+        public int? DefaultPrice;
+        public List<(int ItemCode, int Count)> DefaultMaterials = new();
+        public string PurchaseLimitText = string.Empty;
+        public List<int> AlternativeMaterials = new();
+    }
+
+    private sealed class ItemTagIds
+    {
+        public int Rarity = -1;
+        public int Price = -1;
+        public int NeedMaterial = -1;
+        public int NeedMaterialEnd = -1;
+        public int PurchaseLimit = -1;
+        public int AltMaterials = -1;
+        public int AltMaterialsEnd = -1;
     }
 
     private sealed class CodeCacheEntry
@@ -50,7 +65,7 @@ public static class Shop100Bridge
     private static readonly ConditionalWeakTable<object, AttachedHost> Hosts = new();
     private static readonly ConditionalWeakTable<PvfGroup, CodeCacheEntry> ShopCodesReady = new();
     private static readonly ConditionalWeakTable<PvfGroup, Dictionary<int, ItemVisualMeta>> VisualMetaCache = new();
-    private static readonly ConditionalWeakTable<PvfGroup, int[]> RarityTagIdCache = new();
+    private static readonly ConditionalWeakTable<PvfGroup, ItemTagIds> ItemTagIdCache = new();
     private static readonly object CodesLock = new();
     private static readonly object VisualLock = new();
 
@@ -866,43 +881,339 @@ public static class Shop100Bridge
         _ => Color.FromRgb(0xDD, 0xD7, 0xC8)
     };
 
-    private static int GetRarityTagId(PvfGroup group)
+    private static ItemTagIds GetItemTagIds(PvfGroup group)
     {
-        if (RarityTagIdCache.TryGetValue(group, out var arr))
-            return arr[0];
-        int id = TagId(group, "[rarity]");
-        RarityTagIdCache.AddOrUpdate(group, new[] { id });
-        return id;
+        if (ItemTagIdCache.TryGetValue(group, out var cached))
+            return cached;
+        var ids = new ItemTagIds
+        {
+            Rarity = TagId(group, "[rarity]"),
+            Price = TagId(group, "[price]"),
+            NeedMaterial = TagId(group, "[need material]"),
+            NeedMaterialEnd = TagId(group, "[/need material]"),
+            PurchaseLimit = TagId(group, "[purchase limit]"),
+            AltMaterials = TagId(group, "[alternative materials]"),
+            AltMaterialsEnd = TagId(group, "[/alternative materials]")
+        };
+        ItemTagIdCache.AddOrUpdate(group, ids);
+        return ids;
     }
 
-    private static int ReadItemRarityFast(PvfGroup group, PvfFile itemFile)
+    private static string FormatPurchaseLimit(string scope, string period, int count)
     {
-        if (group == null || itemFile == null)
-            return -1;
+        string s = (scope ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "account" => "账号",
+            "character" => "角色",
+            _ => scope ?? string.Empty
+        };
+        string p = (period ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "daily" => "每日",
+            "weekly" => "每周",
+            "monthly" => "每月",
+            "accumulate" => "累计",
+            _ => period ?? string.Empty
+        };
+        if (string.IsNullOrEmpty(s) && string.IsNullOrEmpty(p))
+            return count > 0 ? $"限购 {count}" : string.Empty;
+        return $"{s}{p}限购 {count}";
+    }
+
+    private static void ReadItemMetaFast(PvfGroup group, PvfFile itemFile, ItemVisualMeta meta)
+    {
+        if (group == null || itemFile == null || meta == null)
+            return;
         try
         {
-            int rarityTagId = GetRarityTagId(group);
-            if (rarityTagId < 0)
-                return -1;
+            var ids = GetItemTagIds(group);
             byte[] data = Cn100Opt.EnsureFileData(itemFile);
             int len = itemFile.DataLen;
-            if (data == null || len < 12 || len > data.Length)
-                return -1;
+            if (data == null || len < 7 || len > data.Length)
+                return;
+
             int start = (data[0] == 0xB0 && data[1] == 0xD0) ? 2 : 0;
-            for (int i = start; i + 9 < len; i += 5)
+            for (int i = start; i + 4 < len; i += 5)
             {
-                if (data[i] == 5 && BitConverter.ToInt32(data, i + 1) == rarityTagId)
+                if (data[i] != 5)
+                    continue;
+                int tagId = BitConverter.ToInt32(data, i + 1);
+
+                if (ids.Rarity >= 0 && tagId == ids.Rarity)
                 {
-                    if (data[i + 5] == 2)
-                        return BitConverter.ToInt32(data, i + 6);
-                    break;
+                    if (i + 9 < len && data[i + 5] == 2)
+                    {
+                        meta.Rarity = BitConverter.ToInt32(data, i + 6);
+                        i += 5;
+                    }
+                }
+                else if (ids.Price >= 0 && tagId == ids.Price)
+                {
+                    if (i + 9 < len && data[i + 5] == 2)
+                    {
+                        meta.DefaultPrice = BitConverter.ToInt32(data, i + 6);
+                        i += 5;
+                    }
+                }
+                else if (ids.NeedMaterial >= 0 && tagId == ids.NeedMaterial)
+                {
+                    int k = i + 5;
+                    int? pendingCode = null;
+                    while (k + 4 < len)
+                    {
+                        byte kt = data[k];
+                        if (kt == 5)
+                        {
+                            int nextTag = BitConverter.ToInt32(data, k + 1);
+                            if (nextTag == ids.NeedMaterialEnd)
+                                i = k;
+                            else
+                                i = k - 5;
+                            break;
+                        }
+                        if (kt == 2)
+                        {
+                            int kv = BitConverter.ToInt32(data, k + 1);
+                            if (!pendingCode.HasValue)
+                                pendingCode = kv;
+                            else
+                            {
+                                meta.DefaultMaterials.Add((pendingCode.Value, kv));
+                                pendingCode = null;
+                            }
+                        }
+                        k += 5;
+                        i = k - 5;
+                    }
+                }
+                else if (ids.PurchaseLimit >= 0 && tagId == ids.PurchaseLimit)
+                {
+                    string scope = string.Empty;
+                    string period = string.Empty;
+                    int count = 0;
+                    int strIdx = 0;
+                    int k = i + 5;
+                    while (k + 4 < len)
+                    {
+                        byte kt = data[k];
+                        if (kt == 5)
+                        {
+                            i = k - 5;
+                            break;
+                        }
+                        int kv = BitConverter.ToInt32(data, k + 1);
+                        if (kt == 7 || kt == 8)
+                        {
+                            string s = ResolveTag(group, kv);
+                            if (strIdx == 0) scope = s;
+                            else if (strIdx == 1) period = s;
+                            strIdx++;
+                        }
+                        else if (kt == 2)
+                        {
+                            count = kv;
+                        }
+                        k += 5;
+                        i = k - 5;
+                    }
+                    string txt = FormatPurchaseLimit(scope, period, count);
+                    if (!string.IsNullOrEmpty(txt))
+                        meta.PurchaseLimitText = txt;
+                }
+                else if (ids.AltMaterials >= 0 && tagId == ids.AltMaterials)
+                {
+                    int k = i + 5;
+                    while (k + 4 < len)
+                    {
+                        byte kt = data[k];
+                        if (kt == 5)
+                        {
+                            int nextTag = BitConverter.ToInt32(data, k + 1);
+                            i = (nextTag == ids.AltMaterialsEnd) ? k : (k - 5);
+                            break;
+                        }
+                        if (kt == 2)
+                            meta.AlternativeMaterials.Add(BitConverter.ToInt32(data, k + 1));
+                        k += 5;
+                        i = k - 5;
+                    }
                 }
             }
         }
         catch
         {
         }
-        return -1;
+    }
+
+    public static void InvalidateItemVisualMeta(PvfGroup group, int code)
+    {
+        if (group == null) return;
+        lock (VisualLock)
+        {
+            if (VisualMetaCache.TryGetValue(group, out var dict))
+                dict.Remove(code);
+        }
+    }
+
+    public static byte[] PatchItemCostBytes(
+        byte[] source,
+        PvfPack group,
+        int? newPrice,
+        IReadOnlyList<(int Code, int Count)> newMaterials,
+        bool updatePrice,
+        bool updateMaterials)
+    {
+        if (source == null || source.Length < 2 || source[0] != 0xB0 || source[1] != 0xD0)
+            throw new InvalidOperationException("物品文件缺少 PVF 二进制脚本头 B0 D0。");
+
+        int tailLen = (source.Length - 2) % 5;
+        int limit = source.Length - tailLen;
+        var tokens = new List<(byte Type, int Value)>(limit / 5 + 8);
+        for (int off = 2; off + 4 < limit; off += 5)
+            tokens.Add((source[off], BitConverter.ToInt32(source, off + 1)));
+
+        int priceTag = TagId(group, "[price]");
+        int matOpenTag = TagId(group, "[need material]");
+        int matCloseTag = TagId(group, "[/need material]");
+
+        if (updatePrice)
+        {
+            if (newPrice.HasValue && newPrice.Value < 0)
+                throw new ArgumentOutOfRangeException(nameof(newPrice), "价格不能为负数。");
+            if (priceTag < 0)
+                throw new InvalidOperationException("字符串表缺少 [price] 标签。");
+
+            int foundIdx = -1;
+            for (int i = 0; i < tokens.Count; i++)
+            {
+                if (tokens[i].Type == 5 && tokens[i].Value == priceTag)
+                {
+                    foundIdx = i;
+                    break;
+                }
+            }
+
+            if (!newPrice.HasValue)
+            {
+                if (foundIdx >= 0)
+                {
+                    int removeCount = (foundIdx + 1 < tokens.Count && tokens[foundIdx + 1].Type == 2) ? 2 : 1;
+                    tokens.RemoveRange(foundIdx, removeCount);
+                }
+            }
+            else
+            {
+                if (foundIdx >= 0)
+                {
+                    if (foundIdx + 1 < tokens.Count && tokens[foundIdx + 1].Type == 2)
+                        tokens[foundIdx + 1] = (2, newPrice.Value);
+                    else
+                        tokens.Insert(foundIdx + 1, (2, newPrice.Value));
+                }
+                else
+                {
+                    tokens.Add((5, priceTag));
+                    tokens.Add((2, newPrice.Value));
+                }
+            }
+        }
+
+        if (updateMaterials)
+        {
+            newMaterials ??= Array.Empty<(int, int)>();
+            if (newMaterials.Any(m => m.Code <= 0 || m.Count <= 0))
+                throw new ArgumentException("材料代码与数量必须为正整数。", nameof(newMaterials));
+            if (newMaterials.Count > 0 && (matOpenTag < 0 || matCloseTag < 0))
+                throw new InvalidOperationException("字符串表缺少 [need material] / [/need material] 标签。");
+
+            int foundIdx = -1;
+            int endIdx = -1;
+            if (matOpenTag >= 0)
+            {
+                for (int i = 0; i < tokens.Count; i++)
+                {
+                    if (tokens[i].Type == 5 && tokens[i].Value == matOpenTag)
+                    {
+                        foundIdx = i;
+                        endIdx = tokens.Count;
+                        for (int k = i + 1; k < tokens.Count; k++)
+                        {
+                            if (tokens[k].Type == 5)
+                            {
+                                endIdx = (tokens[k].Value == matCloseTag) ? (k + 1) : k;
+                                break;
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+
+            int insertAt = tokens.Count;
+            if (foundIdx >= 0)
+            {
+                tokens.RemoveRange(foundIdx, endIdx - foundIdx);
+                insertAt = foundIdx;
+            }
+
+            if (newMaterials.Count > 0)
+            {
+                var block = new List<(byte, int)>(newMaterials.Count * 2 + 2) { (5, matOpenTag) };
+                foreach (var (c, cnt) in newMaterials)
+                {
+                    block.Add((2, c));
+                    block.Add((2, cnt));
+                }
+                block.Add((5, matCloseTag));
+                tokens.InsertRange(insertAt, block);
+            }
+        }
+
+        byte[] result = new byte[2 + tokens.Count * 5 + tailLen];
+        result[0] = 0xB0;
+        result[1] = 0xD0;
+        int pos = 2;
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            result[pos] = tokens[i].Type;
+            BitConverter.GetBytes(tokens[i].Value).CopyTo(result, pos + 1);
+            pos += 5;
+        }
+        if (tailLen > 0)
+            Buffer.BlockCopy(source, limit, result, pos, tailLen);
+        return result;
+    }
+
+    public static bool UpdateItemFileCost(
+        PvfGroup group,
+        int itemCode,
+        int? newPrice,
+        IReadOnlyList<(int Code, int Count)> newMaterials,
+        bool updatePrice,
+        bool updateMaterials)
+    {
+        if (group == null) throw new ArgumentNullException(nameof(group));
+        EnsureShopCodesReady(group);
+        var itemFile = group.ListFileTable?.ItemCodeConvertPvfFile(group, itemCode, ItemSearchRoots)
+            ?? throw new InvalidOperationException($"未找到物品 {itemCode} 的定义文件。");
+
+        object textEditor = TextEditorForFile(itemFile);
+        if (textEditor != null)
+        {
+            var prop = textEditor.GetType().GetProperty("TextIsChanged");
+            if (prop?.GetValue(textEditor) is bool changed && changed)
+                throw new InvalidOperationException($"物品文件 {itemFile.FileName} 在主窗口中有未保存的文本修改，请先保存或撤销。");
+        }
+
+        byte[] orig = ReadFileBytes(itemFile);
+        byte[] patched = PatchItemCostBytes(orig, group, newPrice, newMaterials, updatePrice, updateMaterials);
+        if (orig.AsSpan().SequenceEqual(patched))
+            return false;
+
+        itemFile.WriteFileData(patched);
+        textEditor?.GetType().GetMethod("RefDocumentText")?.Invoke(textEditor, null);
+        InvalidateItemVisualMeta(group, itemCode);
+        return true;
     }
 
     public static ItemVisualMeta GetItemVisualMeta(PvfPack group, int code)
@@ -956,27 +1267,27 @@ public static class Shop100Bridge
         }
 
         ImageSource icon = null;
-        int rarity = -1;
+        var meta = new ItemVisualMeta
+        {
+            Code = code,
+            Name = name,
+            FilePath = itemFile.FileName ?? string.Empty
+        };
+
         if (group is PvfGroup grp)
         {
             try
             {
                 ImagePack2Service.Instance?.GetIcon(grp, itemFile, out icon);
+                if (icon == null)
+                    ImagePack2Service.Instance?.TreeGetIcon(grp, itemFile, out icon);
             }
             catch
             {
             }
-            rarity = ReadItemRarityFast(grp, itemFile);
+            meta.Icon = icon;
+            ReadItemMetaFast(grp, itemFile, meta);
         }
-
-        var meta = new ItemVisualMeta
-        {
-            Code = code,
-            Name = name,
-            Icon = icon,
-            Rarity = rarity,
-            FilePath = itemFile.FileName ?? string.Empty
-        };
 
         if (group is PvfGroup pgSave)
         {

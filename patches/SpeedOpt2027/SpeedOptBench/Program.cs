@@ -1005,6 +1005,75 @@ internal static class Program
                     editFailures++;
                 }
             }
+
+            // Verify item-file purchase cost parsing (materials, price, purchase limit) & PatchItemCostBytes round-trip
+            var mPatchCost = bridgeType.GetMethod("PatchItemCostBytes")!;
+            if (grp.FileList.ContainsKey("itemshop/100000608_lucille_raid.shp"))
+            {
+                Console.WriteLine("  [COST-META] 100000608_lucille_raid.shp:");
+                foreach (var testCode in new[] { 490019755, 490019984, 10317419, 10400400, 10316564 })
+                {
+                    var cm = mVisualMeta.Invoke(null, new object[] { grp, testCode })!;
+                    var cName = (string)cm.GetType().GetField("Name")!.GetValue(cm)!;
+                    var cPrice = (int?)cm.GetType().GetField("DefaultPrice")!.GetValue(cm);
+                    var cLimit = (string)cm.GetType().GetField("PurchaseLimitText")!.GetValue(cm)!;
+                    var cMats = (System.Collections.IList)cm.GetType().GetField("DefaultMaterials")!.GetValue(cm)!;
+                    var matStrs = new List<string>();
+                    foreach (var pair in cMats)
+                    {
+                        int mc = (int)pair.GetType().GetField("Item1")!.GetValue(pair)!;
+                        int mn = (int)pair.GetType().GetField("Item2")!.GetValue(pair)!;
+                        string mmName = (string)mResolveItemName.Invoke(null, new object[] { grp, mc })!;
+                        matStrs.Add($"{mc}({mmName})×{mn}");
+                    }
+                    Console.WriteLine($"    {testCode} [{cName}] price={cPrice?.ToString() ?? "-"} mats=[{string.Join(", ", matStrs)}] limit=[{cLimit}]");
+
+                    if (testCode == 490019755 && (cMats.Count != 1 || (int)cMats[0]!.GetType().GetField("Item1")!.GetValue(cMats[0])! != 10317419 || (int)cMats[0]!.GetType().GetField("Item2")!.GetValue(cMats[0])! != 235))
+                    {
+                        Console.WriteLine("    FAIL expected 490019755 -> 10317419 x 235!");
+                        editFailures++;
+                    }
+                    if (testCode == 490019984 && (cMats.Count != 1 || (int)cMats[0]!.GetType().GetField("Item2")!.GetValue(cMats[0])! != 120))
+                    {
+                        Console.WriteLine("    FAIL expected 490019984 -> 10317419 x 120!");
+                        editFailures++;
+                    }
+                    if (testCode == 10400400 && cName != "未找到物品定义" && cPrice != 10000)
+                    {
+                        Console.WriteLine("    FAIL expected 10400400 price=10000!");
+                        editFailures++;
+                    }
+                    if (testCode == 10316564 && string.IsNullOrEmpty(cLimit))
+                    {
+                        Console.WriteLine("    FAIL expected 10316564 PurchaseLimitText!");
+                        editFailures++;
+                    }
+                }
+
+                // Pure byte-level PatchItemCostBytes exact round-trip test
+                foreach (var (tc, isPriceTest) in new[] { (490019984, false), (10400400, true) })
+                {
+                    var pf = grp.ListFileTable.ItemCodeConvertPvfFile(grp, tc, new[] { "stackable", "equipment" });
+                    if (pf == null) continue;
+                    byte[] origBytes = (byte[])mReadBytes.Invoke(null, new object[] { pf })!;
+                    byte[] restoredBytes;
+                    if (isPriceTest)
+                    {
+                        byte[] mod = (byte[])mPatchCost.Invoke(null, new object[] { origBytes, grp, (int?)55555, Array.Empty<(int, int)>(), true, false })!;
+                        restoredBytes = (byte[])mPatchCost.Invoke(null, new object[] { mod, grp, (int?)10000, Array.Empty<(int, int)>(), true, false })!;
+                    }
+                    else
+                    {
+                        var modMats = new (int, int)[] { (10317419, 99), (490023251, 3) };
+                        var origMats = new (int, int)[] { (10317419, 120) };
+                        byte[] mod = (byte[])mPatchCost.Invoke(null, new object[] { origBytes, grp, null, modMats, false, true })!;
+                        restoredBytes = (byte[])mPatchCost.Invoke(null, new object[] { mod, grp, null, origMats, false, true })!;
+                    }
+                    bool exact = origBytes.AsSpan().SequenceEqual(restoredBytes);
+                    Console.WriteLine($"    PatchItemCostBytes({tc}, price={isPriceTest}): exactRestore={exact}");
+                    if (!exact) editFailures++;
+                }
+            }
         }
 
         grp.Clear();
